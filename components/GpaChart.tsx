@@ -14,7 +14,7 @@ type Props = {
 };
 
 export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
-  const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const contributions = useMemo(() => {
     const validCourses = courses.filter(
@@ -52,14 +52,18 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
 
   if (contributions.length === 0) {
     return (
-      <div className="flex h-48 w-48 flex-col items-center justify-center rounded-full border-8 border-muted p-4 text-center text-sm text-muted-foreground">
-        Add grades to see chart
+      <div className="flex flex-col items-center justify-center py-4 text-center">
+        <div className="flex h-44 w-44 flex-col items-center justify-center rounded-full border-8 border-muted bg-[var(--win-face-alt)] p-4">
+          <span className="font-mono text-xs font-bold uppercase text-muted-foreground">
+            Add grades to see chart
+          </span>
+        </div>
       </div>
     );
   }
 
-  const size = 220;
-  const strokeWidth = 28;
+  const size = 204;
+  const strokeWidth = 26;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -74,10 +78,19 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
     });
   }
 
+  const activeItem = contributions.find((c) => c.id === activeId) ?? null;
+
   return (
-    <div className="relative flex flex-col items-center">
-      <div className="relative" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+    <div className="flex w-full flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-center">
+      <div className="relative shrink-0" style={{ width: size, height: size }}>
+        <svg
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          className="-rotate-90"
+          role="img"
+          aria-label={`Cumulative GPA ${(gpa ?? 0).toFixed(2)} out of ${maxGpa.toFixed(1)} across ${contributions.length} courses`}
+        >
           <circle
             cx={size / 2}
             cy={size / 2}
@@ -89,6 +102,7 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
 
           {segments.map(({ dashLength, offset, ...c }) => {
             const dashGap = circumference - dashLength;
+            const isActive = activeId === c.id;
 
             return (
               <circle
@@ -98,39 +112,85 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
                 r={radius}
                 fill="none"
                 stroke={c.chartColor}
-                strokeWidth={strokeWidth}
+                strokeWidth={isActive ? strokeWidth + 4 : strokeWidth}
                 strokeDasharray={`${dashLength} ${dashGap}`}
                 strokeDashoffset={-offset}
-                className="cursor-pointer transition-all duration-300 ease-in-out hover:stroke-[32px]"
-                onMouseEnter={() => setHoveredLabel(c.label)}
-                onMouseLeave={() => setHoveredLabel(null)}
+                tabIndex={0}
+                role="button"
+                aria-label={`${c.label}: contributes ${c.contribution.toFixed(2)} GPA points`}
+                className="cursor-pointer transition-all duration-200 ease-out outline-none focus-visible:stroke-[32px]"
+                onMouseEnter={() => setActiveId(c.id)}
+                onMouseLeave={() => setActiveId(null)}
+                onFocus={() => setActiveId(c.id)}
+                onBlur={() => setActiveId(null)}
                 style={{
-                  opacity: hoveredLabel && hoveredLabel !== c.label ? 0.25 : 1,
+                  opacity: activeId && !isActive ? 0.3 : 1,
                 }}
               />
             );
           })}
         </svg>
 
-        {!hoveredLabel && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="text-4xl font-bold tabular-nums text-foreground">
-              {(gpa ?? 0).toFixed(2)}
-            </span>
-            <span className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
-              GPA
-            </span>
-          </div>
-        )}
-
-        {hoveredLabel && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
-            <span className="max-w-[12rem] rounded-lg border border-border bg-background/95 px-4 py-2 text-center text-sm font-semibold leading-tight text-foreground shadow-2xl backdrop-blur-md">
-              {hoveredLabel}
-            </span>
-          </div>
-        )}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-5">
+          {activeItem ? (
+            <div className="border-2 border-[var(--win-dark)] bg-[var(--win-face)] px-2.5 py-1.5 shadow-[3px_3px_0_0_var(--win-drop)]">
+              <p className="max-w-[9rem] truncate text-xs font-black uppercase text-foreground">
+                {activeItem.label}
+              </p>
+              <p className="font-mono text-xs font-bold tabular-nums text-primary">
+                +{activeItem.contribution.toFixed(2)} GPA
+              </p>
+            </div>
+          ) : (
+            <>
+              <span className="font-mono text-4xl font-black tabular-nums text-foreground">
+                {(gpa ?? 0).toFixed(2)}
+              </span>
+              <span className="mt-0.5 font-mono text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                GPA / {maxGpa.toFixed(1)}
+              </span>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* Accessible interactive breakdown legend */}
+      <ul
+        className="w-full max-w-[14rem] space-y-1.5 text-xs"
+        aria-label="Course GPA contributions"
+      >
+        {contributions.map((c) => {
+          const isActive = activeId === c.id;
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                onMouseEnter={() => setActiveId(c.id)}
+                onMouseLeave={() => setActiveId(null)}
+                onFocus={() => setActiveId(c.id)}
+                onBlur={() => setActiveId(null)}
+                className={`flex w-full items-center justify-between gap-2 border px-2 py-1 text-left transition-colors cursor-pointer ${
+                  isActive
+                    ? "border-[var(--win-dark)] bg-accent text-accent-foreground"
+                    : "border-transparent hover:border-[var(--win-dark)] hover:bg-[var(--win-face-alt)] text-foreground"
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="h-3 w-3 shrink-0 border border-[var(--win-dark)]"
+                    style={{ backgroundColor: c.chartColor }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-bold">{c.label}</span>
+                </span>
+                <span className="font-mono font-bold tabular-nums shrink-0">
+                  +{c.contribution.toFixed(2)}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
