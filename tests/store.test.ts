@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Course } from "@/lib/types";
+import { makeCourse, makeItem } from "./fixtures";
 
 vi.mock("@/app/actions/db", () => ({
   saveCourseAction: vi.fn(async () => {}),
@@ -12,20 +13,19 @@ import { flushPendingSaves, useCoursesStore } from "@/lib/store";
 const save = vi.mocked(saveCourseAction);
 
 function course(overrides: Partial<Course> = {}): Course {
-  return {
-    id: crypto.randomUUID(),
+  return makeCourse({
     title: "CSC311",
     code: "CSC311H1",
     creditHours: 0.5,
     status: "in_progress",
     finalPercent: null,
     items: [
-      { id: crypto.randomUUID(), kind: "test", name: "Midterm", score: 80, weight: 30 },
-      { id: crypto.randomUUID(), kind: "assignment", name: "A1", score: 90, weight: 20 },
-      { id: crypto.randomUUID(), kind: "test", name: "Final", score: null, weight: 50 },
+      makeItem({ kind: "test", name: "Midterm", score: 80, weight: 30 }),
+      makeItem({ kind: "assignment", name: "A1", score: 90, weight: 20 }),
+      makeItem({ kind: "test", name: "Final", score: null, weight: 50 }),
     ],
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {

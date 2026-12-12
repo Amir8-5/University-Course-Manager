@@ -1,0 +1,31 @@
+import { emptyGrading } from "@/lib/grading/course";
+import type { Course, GradeItem } from "@/lib/types";
+
+export function makeItem(fields: Partial<GradeItem> = {}): GradeItem {
+  return {
+    id: crypto.randomUUID(),
+    kind: "assignment",
+    name: "",
+    score: null,
+    weight: 0,
+    categoryId: null,
+    possible: null,
+    dueDate: null,
+    ...fields,
+  };
+}
+
+export function makeCourse(fields: Partial<Course> = {}): Course {
+  return {
+    id: crypto.randomUUID(),
+    title: "CSC311",
+    code: "CSC311H1",
+    creditHours: 0.5,
+    status: "in_progress",
+    finalPercent: null,
+    passFail: false,
+    grading: emptyGrading(),
+    items: [],
+    ...fields,
+  };
+}

@@ -3,7 +3,8 @@
 import { create } from "zustand";
 import type { Course, GradeItem, GradeItemKind } from "./types";
 import { saveCourseAction, deleteCourseAction } from "@/app/actions/db";
-import { courseAveragePercent } from "./grades";
+import { currentGradePercent } from "./grades";
+import { emptyGrading, pruneGrading } from "./grading/course";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
 
 export type LoadStatus = "loading" | "ready" | "error";
@@ -53,13 +54,27 @@ function newId() {
   return crypto.randomUUID();
 }
 
+function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
+  return {
+    id: newId(),
+    kind: "assignment",
+    name: "",
+    score: null,
+    weight: 0,
+    categoryId: null,
+    possible: null,
+    dueDate: null,
+    ...fields,
+  };
+}
+
 function clampPercent(n: number | null): number | null {
   return n !== null && Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
 }
 
 /** Calculated grade, rounded to 2 decimals, used to prefill the final % when a course is completed. */
-function suggestedFinalPercent(items: GradeItem[]): number | null {
-  const avg = courseAveragePercent(items);
+function suggestedFinalPercent(course: Course): number | null {
+  const avg = currentGradePercent(course);
   return avg === null ? null : Math.round(avg * 100) / 100;
 }
 
@@ -114,6 +129,8 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
         creditHours: Math.max(0, creditHours),
         status,
         finalPercent: status === "completed" ? clampPercent(finalPercent) : null,
+        passFail: false,
+        grading: emptyGrading(),
         items: [],
       };
       set((s) => ({ courses: [...s.courses, newCourse] }));
@@ -151,7 +168,7 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
           } else if (patch.finalPercent !== undefined) {
             finalPercent = clampPercent(patch.finalPercent);
           } else if (c.status === "in_progress") {
-            finalPercent = c.finalPercent ?? suggestedFinalPercent(c.items);
+            finalPercent = c.finalPercent ?? suggestedFinalPercent(c);
           } else {
             finalPercent = c.finalPercent;
           }
@@ -183,7 +200,7 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
             ...c,
             items: [
               ...c.items,
-              { id: newId(), kind, name: "", score: null, weight: 0 },
+              newItem({ kind }),
             ],
           };
         }),
@@ -225,11 +242,11 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
 
     removeGradeItem: (courseId, itemId) => {
       set((s) => ({
-        courses: s.courses.map((c) =>
-          c.id === courseId && c.status === "in_progress"
-            ? { ...c, items: c.items.filter((i) => i.id !== itemId) }
-            : c,
-        ),
+        courses: s.courses.map((c) => {
+          if (c.id !== courseId || c.status !== "in_progress") return c;
+          const items = c.items.filter((i) => i.id !== itemId);
+          return { ...c, items, grading: pruneGrading(c.grading, items) };
+        }),
       }));
       touch(courseId);
     },
@@ -238,17 +255,15 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       set((s) => ({
         courses: s.courses.map((c) => {
           if (c.id !== courseId || c.status !== "in_progress") return c;
-          const newRows: GradeItem[] = rows.map((r) => ({
-            id: newId(),
-            kind: r.kind,
-            name: r.name.trim() || "Untitled",
-            score: null,
-            weight: Math.min(100, Math.max(0, Number.isFinite(r.weight) ? r.weight : 0)),
-          }));
-          return {
-            ...c,
-            items: mode === "replace" ? newRows : [...c.items, ...newRows],
-          };
+          const newRows: GradeItem[] = rows.map((r) =>
+            newItem({
+              kind: r.kind,
+              name: r.name.trim() || "Untitled",
+              weight: Math.min(100, Math.max(0, Number.isFinite(r.weight) ? r.weight : 0)),
+            }),
+          );
+          const items = mode === "replace" ? newRows : [...c.items, ...newRows];
+          return { ...c, items, grading: pruneGrading(c.grading, items) };
         }),
       }));
       touch(courseId);
