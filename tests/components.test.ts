@@ -89,6 +89,18 @@ describe("What do I need? and grading rules", () => {
     expect(html).toMatch(/D- 50% 40\.00%/);
   });
 
+  it("doesn't call every grade out of reach on the final before anything is graded", () => {
+    const fresh = csc384();
+    const course = { ...fresh, items: fresh.items.map((i) => ({ ...i, score: null })) };
+    const html = text(renderToStaticMarkup(createElement(WhatDoINeed, { course })));
+
+    expect(html).not.toContain("Out of reach");
+    // No current grade to keep on the rest, so no final column yet.
+    expect(html).not.toContain("On the final");
+    expect(html).toMatch(/A\+ 90% 90\.00%/);
+    expect(html).toMatch(/D- 50% 50\.00%/);
+  });
+
   it("keeps the listed weights until the final is graded, and says which weighting is ahead", () => {
     const course = csc384();
     const final = course.items.at(-1)!;
