@@ -18,7 +18,7 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
 
   const contributions = useMemo(() => {
     const validCourses = courses.filter(
-      (c) => c.creditHours > 0 && getCourseGradePercent(c) !== null,
+      (c) => c.creditHours > 0 && !c.passFail && getCourseGradePercent(c) !== null,
     );
 
     if (validCourses.length === 0) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { Course, GradeItem, GradeItemKind } from "./types";
+import type { Course, CourseGrading, GradeItem, GradeItemKind } from "./types";
 import type { Category } from "./grading/types";
 import { saveCourseAction, deleteCourseAction } from "@/app/actions/db";
 import { currentGradePercent } from "./grades";
@@ -33,7 +33,7 @@ type CoursesState = {
   updateCourseMeta: (
     id: string,
     patch: Partial<
-      Pick<Course, "title" | "code" | "creditHours" | "status" | "finalPercent">
+      Pick<Course, "title" | "code" | "creditHours" | "status" | "finalPercent" | "passFail">
     >,
   ) => void;
   addGradeItem: (courseId: string, kind?: GradeItemKind, categoryId?: string | null) => void;
@@ -46,6 +46,8 @@ type CoursesState = {
   updateCategory: (courseId: string, categoryId: string, patch: Partial<Omit<Category, "id">>) => void;
   /** Removes a category and the items in it. */
   removeCategory: (courseId: string, categoryId: string) => void;
+  /** Schemes, final-exam rule and bonus. */
+  updateGrading: (courseId: string, patch: Partial<Omit<CourseGrading, "categories">>) => void;
   removeGradeItem: (courseId: string, itemId: string) => void;
   importGradeItems: (
     courseId: string,
@@ -93,6 +95,29 @@ function sanitizeItem(item: GradeItem, course: Course): GradeItem {
   };
 }
 
+function sanitizeGrading(g: CourseGrading, items: GradeItem[]): CourseGrading {
+  const rule = g.finalExamRule;
+  return pruneGrading(
+    {
+      ...g,
+      schemes: g.schemes.slice(0, 10).map((s) => ({
+        ...s,
+        name: s.name.slice(0, 255),
+        weights: Object.fromEntries(Object.entries(s.weights).map(([id, w]) => [id, clampNumber(w, 0, 100)])),
+      })),
+      finalExamRule:
+        rule === null
+          ? null
+          : {
+              minPercent: clampNumber(rule.minPercent, 0, 100),
+              capPercent: rule.capPercent === null ? null : clampNumber(rule.capPercent, 0, 100),
+            },
+      bonusPoints: clampNumber(g.bonusPoints, 0, 100),
+    },
+    items,
+  );
+}
+
 function sanitizeCategory(c: Category): Category {
   const count = (n: number | undefined) => (n === undefined ? undefined : Math.round(clampNumber(n, 0, 500)));
   return {
@@ -100,6 +125,7 @@ function sanitizeCategory(c: Category): Category {
     name: c.name.slice(0, 255),
     weight: clampNumber(c.weight, 0, 100),
     dropLowest: count(c.dropLowest),
+    rankWeights: c.rankWeights?.length ? c.rankWeights.slice(0, 50).map((w) => clampNumber(w, 0, 100)) : undefined,
     expectedCount: count(c.expectedCount),
   };
 }
@@ -230,6 +256,7 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
                 : c.creditHours,
             status,
             finalPercent,
+            passFail: patch.passFail ?? c.passFail,
           };
         }),
       }));
@@ -270,6 +297,10 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
           ),
         },
       }));
+    },
+
+    updateGrading: (courseId, patch) => {
+      editInProgress(courseId, (c) => ({ ...c, grading: sanitizeGrading({ ...c.grading, ...patch }, c.items) }));
     },
 
     removeCategory: (courseId, categoryId) => {

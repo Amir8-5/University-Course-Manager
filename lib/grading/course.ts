@@ -2,6 +2,9 @@ import type { Course, CourseGrading, GradeItem } from "../types";
 import { gradeCourse } from "./engine";
 import type { CourseResult, GradingCourse } from "./types";
 
+/** The weights set on categories and items, as a scheme of their own. */
+export const CATEGORY_WEIGHTS = { id: "category-weights", name: "Weights as listed", weights: {} };
+
 export function emptyGrading(): CourseGrading {
   return { categories: [], schemes: [], finalCategoryId: null, finalExamRule: null, bonusPoints: 0 };
 }
@@ -55,7 +58,8 @@ export function toGradingCourse(course: Pick<Course, "grading" | "items">): Grad
       earned: i.score,
       possible: i.possible,
     })),
-    schemes: grading.schemes,
+    // Alternative schemes compete with the weights set on categories and items.
+    schemes: grading.schemes.length > 0 ? [CATEGORY_WEIGHTS, ...grading.schemes] : [],
     finalCategoryId: grading.finalCategoryId,
     finalExamRule: grading.finalExamRule,
     bonusPoints: grading.bonusPoints,

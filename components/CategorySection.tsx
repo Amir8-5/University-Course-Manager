@@ -2,6 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { useCoursesStore } from "@/lib/store";
+import { defaultCategoryWeight } from "@/lib/grading/engine";
 import type { Category, CategoryResult } from "@/lib/grading/types";
 import type { GradeItem } from "@/lib/types";
 import { GradeItemRow } from "./GradeItemRow";
@@ -33,6 +34,7 @@ export function CategorySection({ courseId, category, items, result }: Props) {
   const update = (patch: Partial<Omit<Category, "id">>) => updateCategory(courseId, category.id, patch);
   const dropped = new Set(result?.droppedIds ?? []);
   const label = category.name || "this category";
+  const byRank = Boolean(category.rankWeights?.length);
 
   return (
     <section className="border-[3px] border-foreground bg-card p-4 shadow-[8px_8px_0_0_var(--foreground)]">
@@ -53,9 +55,31 @@ export function CategorySection({ courseId, category, items, result }: Props) {
             min={0}
             max={100}
             step="any"
-            value={category.weight}
+            value={defaultCategoryWeight(category)}
             onChange={(e) => update({ weight: Number(e.target.value) })}
-            className={`${INPUT} mt-1 block w-24 tabular-nums`}
+            disabled={byRank}
+            title={byRank ? "The sum of the weights by rank" : undefined}
+            className={`${INPUT} mt-1 block w-24 tabular-nums disabled:opacity-60`}
+          />
+        </label>
+        <label
+          className="text-sm font-bold uppercase text-foreground"
+          title="Different weights by rank, best score first. For example 20, 10: the better test is worth 20%, the other 10%."
+        >
+          Weights by rank
+          <input
+            key={category.rankWeights?.join(",") ?? ""}
+            defaultValue={category.rankWeights?.join(", ") ?? ""}
+            onBlur={(e) => {
+              const weights = e.target.value
+                .split(/[,\s]+/)
+                .filter(Boolean)
+                .map(Number)
+                .filter(Number.isFinite);
+              update({ rankWeights: weights.length > 0 ? weights : undefined });
+            }}
+            placeholder="e.g. 20, 10"
+            className={`${INPUT} mt-1 block w-32 tabular-nums`}
           />
         </label>
         <label className="text-sm font-bold uppercase text-foreground">

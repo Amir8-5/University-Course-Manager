@@ -10,6 +10,8 @@ vi.mock("@/app/actions/db", () => ({
 
 import { CategorySection } from "@/components/CategorySection";
 import { GradeItemRow } from "@/components/GradeItemRow";
+import { GradingSettings } from "@/components/GradingSettings";
+import { WhatDoINeed } from "@/components/WhatDoINeed";
 import { gradeCourseModel } from "@/lib/grading/course";
 import { makeCourse, makeItem } from "./fixtures";
 
@@ -50,5 +52,60 @@ describe("GradeItemRow", () => {
     expect(render(true)).toMatch(/Test Final exam 72\.00% 40\.00% Dec 15/);
     expect(render(false)).toMatch(/Final exam 72\.00% Dec 15/);
     expect(render(false)).not.toContain("40.00%");
+  });
+});
+
+describe("What do I need? and grading rules", () => {
+  /** CSC384 from the Fall 2026 workbook, entered the way the app stores it. */
+  function csc384() {
+    const assignments = { id: crypto.randomUUID(), name: "Assignments", weight: 40 };
+    const tests = { id: crypto.randomUUID(), name: "Term tests", weight: 20 };
+    const surveys = { id: crypto.randomUUID(), name: "Surveys", weight: 1 };
+    const final = makeItem({ kind: "test", name: "Final exam", weight: 39 });
+    return makeCourse({
+      grading: {
+        categories: [assignments, tests, surveys],
+        schemes: [],
+        finalCategoryId: final.id,
+        finalExamRule: { minPercent: 40, capPercent: 47 },
+        bonusPoints: 0,
+      },
+      items: [
+        ...[99, 100, 100, 100].map((score) => makeItem({ score, categoryId: assignments.id })),
+        ...[86, 71].map((score) => makeItem({ score, categoryId: tests.id })),
+        ...Array.from({ length: 5 }, () => makeItem({ score: 1, possible: 1, categoryId: surveys.id })),
+        final,
+      ],
+    });
+  }
+
+  it("lists what each letter needs, including the jump at the final's minimum", () => {
+    const course = csc384();
+    const html = text(renderToStaticMarkup(createElement(WhatDoINeed, { course })));
+
+    expect(html).toContain("Highest grade still possible: 95.60%");
+    expect(html).toMatch(/A\+ 90% 85\.64% 85\.64%/);
+    expect(html).toMatch(/B- 70% 40\.00% 40\.00%/); // not 34.36%: below 40% the grade is capped at 47%
+    expect(html).toMatch(/D- 50% 40\.00%/);
+  });
+
+  it("uses the best of the listed weights and each alternative weighting", () => {
+    const course = csc384();
+    const final = course.items.at(-1)!;
+    const graded = {
+      ...course,
+      items: course.items.map((i) => (i.id === final.id ? { ...i, score: 95 } : i)),
+      grading: {
+        ...course.grading,
+        schemes: [{ id: crypto.randomUUID(), name: "Heavier final", weights: { [final.id]: 59, [course.grading.categories[1].id]: 0 } }],
+      },
+    };
+    // Term tests (78.5%) moved onto a 95% final: 96.95% vs 93.65% with the listed weights.
+    const result = gradeCourseModel(graded);
+
+    expect(result.scheme.name).toBe("Heavier final");
+    expect(result.grade).toBeCloseTo(96.95, 8);
+    const html = text(renderToStaticMarkup(createElement(GradingSettings, { course: graded, result })));
+    expect(html).toContain("In use now: Heavier final");
   });
 });
