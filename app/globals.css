@@ -1,24 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fffbef;
+  --background: #007a7a;
   --foreground: #111111;
-  --card: #ffffff;
+  --card: #dfdfdf;
   --card-foreground: #111111;
-  --primary: #ff4747;
+  --primary: #000080;
+  --primary-hover: #105aa8;
   --primary-foreground: #ffffff;
-  --secondary: #47ffb5;
-  --secondary-foreground: #111111;
-  --muted: #e4e0d3;
-  --muted-foreground: #333333;
-  --accent: #ffdb47;
+  --secondary: #00c48c;
+  --secondary-foreground: #0b1f18;
+  --muted: #cbc7bc;
+  --muted-foreground: #363636;
+  --accent: #ffd426;
   --accent-foreground: #111111;
-  --destructive: #000000;
+  --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
   --border: #111111;
   --input: #ffffff;
-  --ring: #111111;
+  --ring: #000080;
   --radius: 0rem;
+
+  /* Classic Windows 98 / Maximalist Chrome Tokens */
+  --win-face: #dfdfdf;
+  --win-face-alt: #ece9d8;
+  --win-well: #ffffff;
+  --win-highlight: #ffffff;
+  --win-light-edge: #f3f3f3;
+  --win-shadow: #808080;
+  --win-dark: #111111;
+  --win-drop: #072626;
+  --win-title-start: #000080;
+  --win-title-end: #1064b4;
+  --win-title-text: #ffffff;
+  --win-grid-dot: rgba(255, 255, 255, 0.12);
+  --win-zebra: #f4f2eb;
+  --win-success-bg: #c6f6d5;
+  --win-success-text: #064e3b;
+  --win-warn-bg: #fef08a;
+  --win-warn-text: #422006;
+  --win-danger-bg: #fee2e2;
+  --win-danger-text: #7f1d1d;
 }
 
 @theme inline {
@@ -43,165 +65,627 @@
   --radius-md: 0px;
   --radius-sm: 0px;
   --radius: 0px;
-  --font-sans: system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, monospace;
+  --font-sans: var(--font-geist-sans), "Tahoma", "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Consolas", ui-monospace, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --background: #111111;
-    --foreground: #fffbef;
-    --card: #222222;
-    --card-foreground: #fffbef;
-    --primary: #ff4747;
+    --background: #0b1b22;
+    --foreground: #f1f5f9;
+    --card: #1f2730;
+    --card-foreground: #f1f5f9;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
     --primary-foreground: #ffffff;
-    --secondary: #47ffb5;
-    --secondary-foreground: #111111;
-    --muted: #333333;
-    --muted-foreground: #cccccc;
-    --accent: #ffdb47;
+    --secondary: #10b981;
+    --secondary-foreground: #051b13;
+    --muted: #2c3745;
+    --muted-foreground: #b8c5d6;
+    --accent: #ffd426;
     --accent-foreground: #111111;
-    --destructive: #fffbef;
-    --destructive-foreground: #111111;
-    --border: #fffbef;
-    --input: #222222;
-    --ring: #fffbef;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --border: #64748b;
+    --input: #11161c;
+    --ring: #ffd426;
+
+    --win-face: #1f2730;
+    --win-face-alt: #26303b;
+    --win-well: #11161c;
+    --win-highlight: #47576b;
+    --win-light-edge: #354252;
+    --win-shadow: #0d1218;
+    --win-dark: #05080c;
+    --win-drop: #020508;
+    --win-title-start: #172b75;
+    --win-title-end: #0f5f9e;
+    --win-title-text: #ffffff;
+    --win-grid-dot: rgba(148, 163, 184, 0.11);
+    --win-zebra: #171e26;
+    --win-success-bg: #064e3b;
+    --win-success-text: #a7f3d0;
+    --win-warn-bg: #451a03;
+    --win-warn-text: #fde047;
+    --win-danger-bg: #450a0a;
+    --win-danger-text: #fecaca;
   }
 }
 
-.light { 
-  --background: #fffbef;
+.light {
+  --background: #007a7a;
   --foreground: #111111;
-  --card: #ffffff;
+  --card: #dfdfdf;
   --card-foreground: #111111;
-  --primary: #ff4747;
+  --primary: #000080;
+  --primary-hover: #105aa8;
   --primary-foreground: #ffffff;
-  --secondary: #47ffb5;
-  --secondary-foreground: #111111;
-  --muted: #e4e0d3;
-  --muted-foreground: #333333;
-  --accent: #ffdb47;
+  --secondary: #00c48c;
+  --secondary-foreground: #0b1f18;
+  --muted: #cbc7bc;
+  --muted-foreground: #363636;
+  --accent: #ffd426;
   --accent-foreground: #111111;
-  --destructive: #000000;
+  --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
   --border: #111111;
   --input: #ffffff;
-  --ring: #111111;
+  --ring: #000080;
+
+  --win-face: #dfdfdf;
+  --win-face-alt: #ece9d8;
+  --win-well: #ffffff;
+  --win-highlight: #ffffff;
+  --win-light-edge: #f3f3f3;
+  --win-shadow: #808080;
+  --win-dark: #111111;
+  --win-drop: #072626;
+  --win-title-start: #000080;
+  --win-title-end: #1064b4;
+  --win-title-text: #ffffff;
+  --win-grid-dot: rgba(255, 255, 255, 0.12);
+  --win-zebra: #f4f2eb;
+  --win-success-bg: #c6f6d5;
+  --win-success-text: #064e3b;
+  --win-warn-bg: #fef08a;
+  --win-warn-text: #422006;
+  --win-danger-bg: #fee2e2;
+  --win-danger-text: #7f1d1d;
 }
 
 .dark {
-  --background: #111111;
-  --foreground: #fffbef;
-  --card: #222222;
-  --card-foreground: #fffbef;
-  --primary: #ff4747;
+  --background: #0b1b22;
+  --foreground: #f1f5f9;
+  --card: #1f2730;
+  --card-foreground: #f1f5f9;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
   --primary-foreground: #ffffff;
-  --secondary: #47ffb5;
-  --secondary-foreground: #111111;
-  --muted: #333333;
-  --muted-foreground: #cccccc;
-  --accent: #ffdb47;
+  --secondary: #10b981;
+  --secondary-foreground: #051b13;
+  --muted: #2c3745;
+  --muted-foreground: #b8c5d6;
+  --accent: #ffd426;
   --accent-foreground: #111111;
-  --destructive: #fffbef;
-  --destructive-foreground: #111111;
-  --border: #fffbef;
-  --input: #222222;
-  --ring: #fffbef;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #64748b;
+  --input: #11161c;
+  --ring: #ffd426;
+
+  --win-face: #1f2730;
+  --win-face-alt: #26303b;
+  --win-well: #11161c;
+  --win-highlight: #47576b;
+  --win-light-edge: #354252;
+  --win-shadow: #0d1218;
+  --win-dark: #05080c;
+  --win-drop: #020508;
+  --win-title-start: #172b75;
+  --win-title-end: #0f5f9e;
+  --win-title-text: #ffffff;
+  --win-grid-dot: rgba(148, 163, 184, 0.11);
+  --win-zebra: #171e26;
+  --win-success-bg: #064e3b;
+  --win-success-text: #a7f3d0;
+  --win-warn-bg: #451a03;
+  --win-warn-text: #fde047;
+  --win-danger-bg: #450a0a;
+  --win-danger-text: #fecaca;
 }
 
-* {
-  border-radius: 0px !important;
-  border-color: var(--border) !important;
+/* ─── Base & Retro Desktop Canvas ────────────────────────────── */
+
+html {
+  transition: background-color 120ms ease-out;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(var(--win-grid-dot) 1.5px, transparent 1.5px);
+  background-size: 16px 16px;
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.02em;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
-h1, h2, h3, h4, font-medium, font-semibold {
-  font-weight: 900 !important;
+/* Accessible focus ring everywhere */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Skip to main content link */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 100;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border: 2px solid var(--win-dark);
+  padding: 0.5rem 0.9rem;
+  font-weight: 800;
   text-transform: uppercase;
+  font-size: 0.875rem;
+  box-shadow: 4px 4px 0 0 var(--win-drop);
 }
 
-/* Force brutalist borders globally for UI elements */
-.border, input, textarea, select, button, [role="dialog"], [class*="bg-card"] {
-  border-width: 3px !important;
-  border-style: solid !important;
-  border-color: var(--foreground) !important;
+.skip-link:focus {
+  top: 12px;
 }
 
-.border-b { border-bottom-width: 3px !important; border-bottom-style: solid !important; border-bottom-color: var(--foreground) !important; }
-.border-t { border-top-width: 3px !important; border-top-style: solid !important; border-top-color: var(--foreground) !important; }
-.border-l { border-left-width: 3px !important; border-left-style: solid !important; border-left-color: var(--foreground) !important; }
-.border-r { border-right-width: 3px !important; border-right-style: solid !important; border-right-color: var(--foreground) !important; }
+/* ─── Classic Windows Maximalist Primitives ──────────────────── */
 
-/* Brutalist Radio Buttons */
-input[type="radio"] {
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  background-image: none !important;
-  width: 1.25rem !important;
-  height: 1.25rem !important;
-  border: 3px solid var(--foreground) !important;
-  background-color: var(--card) !important;
+/* Outer beveled application window */
+.win-window {
+  background: var(--win-face);
+  color: var(--card-foreground);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-highlight),
+    inset -2px -2px 0 0 var(--win-shadow),
+    6px 6px 0 0 var(--win-drop);
+}
+
+.win-window-sm {
+  background: var(--win-face);
+  color: var(--card-foreground);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-highlight),
+    inset -2px -2px 0 0 var(--win-shadow),
+    4px 4px 0 0 var(--win-drop);
+}
+
+/* Classic Win98 gradient title bar */
+.win-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  background: linear-gradient(90deg, var(--win-title-start) 0%, var(--win-title-end) 100%);
+  color: var(--win-title-text);
+  border-bottom: 2px solid var(--win-dark);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.win-titlebar-accent {
+  background: linear-gradient(90deg, #6d28d9 0%, #0f5f9e 100%);
+}
+
+/* Decorative / functional mini titlebar control button */
+.win-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  background: var(--win-face);
+  color: var(--foreground);
+  border: 1.5px solid var(--win-dark);
+  box-shadow:
+    inset 1.5px 1.5px 0 0 var(--win-highlight),
+    inset -1.5px -1.5px 0 0 var(--win-shadow);
+  font-size: 0.75rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+button.win-ctrl-btn {
+  cursor: pointer;
+}
+
+button.win-ctrl-btn:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+button.win-ctrl-btn:active {
+  box-shadow:
+    inset 1.5px 1.5px 0 0 var(--win-shadow),
+    inset -1.5px -1.5px 0 0 var(--win-highlight);
+  transform: translate(1px, 1px);
+}
+
+/* Sunken 3D well for tables, charts, summaries, and system tray */
+.win-well {
+  background: var(--win-well);
+  color: var(--foreground);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-shadow),
+    inset -1px -1px 0 0 var(--win-highlight);
+}
+
+/* Raised sub-panel / toolbar */
+.win-panel {
+  background: var(--win-face-alt);
+  color: var(--foreground);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 1.5px 1.5px 0 0 var(--win-highlight),
+    inset -1.5px -1.5px 0 0 var(--win-shadow);
+}
+
+/* Classic status bar */
+.win-statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  background: var(--win-face);
+  border-top: 2px solid var(--win-dark);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.win-status-pane {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--win-face-alt);
+  border-top: 1.5px solid var(--win-shadow);
+  border-left: 1.5px solid var(--win-shadow);
+  border-right: 1.5px solid var(--win-highlight);
+  border-bottom: 1.5px solid var(--win-highlight);
+}
+
+/* Tactile 3D beveled buttons */
+.win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--win-face);
+  color: var(--foreground);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-highlight),
+    inset -2px -2px 0 0 var(--win-shadow),
+    2px 2px 0 0 var(--win-drop);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background-color 80ms ease, color 80ms ease, transform 60ms ease;
+}
+
+.win-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.win-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-shadow),
+    inset -2px -2px 0 0 var(--win-highlight);
+}
+
+.win-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.win-btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow:
+    inset 2px 2px 0 0 rgba(255, 255, 255, 0.35),
+    inset -2px -2px 0 0 rgba(0, 0, 0, 0.45),
+    2px 2px 0 0 var(--win-drop);
+}
+
+.win-btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  color: var(--primary-foreground);
+}
+
+.win-btn-accent {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow:
+    inset 2px 2px 0 0 rgba(255, 255, 255, 0.65),
+    inset -2px -2px 0 0 rgba(0, 0, 0, 0.28),
+    2px 2px 0 0 var(--win-drop);
+}
+
+.win-btn-accent:hover:not(:disabled) {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.win-btn-danger {
+  background: var(--win-face);
+  color: var(--destructive);
+}
+
+.win-btn-danger:hover:not(:disabled) {
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+}
+
+.win-btn-icon {
+  padding: 0.375rem;
+  min-width: 2rem;
+  min-height: 2rem;
+}
+
+/* Sunken 3D inputs */
+.win-input {
+  background: var(--input);
+  color: var(--foreground);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-shadow),
+    inset -1px -1px 0 0 var(--win-highlight);
+  padding: 0.45rem 0.65rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.win-input:focus {
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.win-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Hide default browser number spinners for custom Windows steppers */
+input[type="number"].win-no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"].win-no-spin::-webkit-inner-spin-button,
+input[type="number"].win-no-spin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Custom Windows 98 stacked number stepper */
+.win-spin-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  background: var(--input);
+  border: 2px solid var(--win-dark);
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-shadow),
+    inset -1px -1px 0 0 var(--win-highlight);
+}
+
+.win-spin-wrap:focus-within {
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.win-spin-wrap[data-disabled="true"] {
+  opacity: 0.6;
+}
+
+.win-spin-input {
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+  color: var(--foreground);
+  border: 0;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  outline: none;
+}
+
+.win-spin-input:focus-visible {
+  outline: none;
+}
+
+.win-spin-stack {
+  display: flex;
+  flex-direction: column;
+  width: 1.35rem;
+  flex-shrink: 0;
+  border-left: 2px solid var(--win-dark);
+  background: var(--win-face);
+}
+
+.win-spin-btn {
+  display: flex;
+  flex: 1 1 50%;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--win-face);
+  color: var(--foreground);
+  border: 0;
+  box-shadow:
+    inset 1.5px 1.5px 0 0 var(--win-highlight),
+    inset -1.5px -1.5px 0 0 var(--win-shadow);
+  cursor: pointer;
+  line-height: 1;
+  transition: background-color 70ms ease, color 70ms ease;
+}
+
+.win-spin-btn + .win-spin-btn {
+  border-top: 1.5px solid var(--win-dark);
+}
+
+.win-spin-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.win-spin-btn:active:not(:disabled) {
+  box-shadow:
+    inset 1.5px 1.5px 0 0 var(--win-shadow),
+    inset -1.5px -1.5px 0 0 var(--win-highlight);
+}
+
+.win-spin-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Draggable sticky-card window states */
+.win-drag-handle {
+  cursor: grab;
+}
+
+.win-drag-handle:active {
+  cursor: grabbing;
+}
+
+.win-card-dragging {
+  opacity: 0.55;
+  transform: scale(0.99);
+}
+
+.win-card-drop-target {
+  outline: 3px dashed var(--accent);
+  outline-offset: 4px;
+}
+
+/* Retro Radio & Checkbox styling */
+input[type="radio"].win-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid var(--win-dark);
+  background-color: var(--input);
+  box-shadow: inset 1.5px 1.5px 0 0 var(--win-shadow);
   display: inline-grid;
   place-content: center;
-  border-radius: 0px !important;
   cursor: pointer;
-  box-shadow: 2px 2px 0px 0px var(--foreground) !important;
-  margin: 0;
-  padding: 0;
+  flex-shrink: 0;
 }
 
-input[type="radio"]::before {
+input[type="radio"].win-radio::before {
   content: "";
-  width: 0.65rem;
-  height: 0.65rem;
+  width: 0.55rem;
+  height: 0.55rem;
   transform: scale(0);
-  background-color: var(--primary) !important;
-  transition: transform 100ms ease-in-out;
+  background-color: var(--primary);
+  transition: transform 90ms ease-in-out;
 }
 
-input[type="radio"]:checked::before {
+input[type="radio"].win-radio:checked::before {
   transform: scale(1);
 }
 
-/* Specific component shadows */
-button, [role="dialog"], [class*="bg-card"] {
-  box-shadow: 4px 4px 0px 0px var(--foreground) !important;
+input[type="checkbox"].win-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid var(--win-dark);
+  background-color: var(--input);
+  box-shadow: inset 1.5px 1.5px 0 0 var(--win-shadow);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
-/* Eliminate gradients globally and replace with bold primary */
-[class*="bg-gradient"] {
-  background-image: none !important;
-  background-color: var(--primary) !important;
-  color: var(--primary-foreground) !important;
+input[type="checkbox"].win-checkbox:checked {
+  background-color: var(--primary);
 }
 
-/* Neobrutalist interaction */
-button:active, a:active {
-  transform: translate(4px, 4px) !important;
-  box-shadow: 0px 0px 0px 0px var(--foreground) !important;
+input[type="checkbox"].win-checkbox:checked::before {
+  content: "✓";
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  font-weight: 900;
+  line-height: 1;
 }
 
-input:focus, textarea:focus, select:focus {
-  outline: none;
-  border-color: var(--primary) !important;
-  box-shadow: 4px 4px 0px 0px var(--primary) !important;
+/* Segmented Win95 progress bar */
+.win-progress-track {
+  height: 0.875rem;
+  background: var(--win-well);
+  border: 2px solid var(--win-dark);
+  box-shadow: inset 1.5px 1.5px 0 0 var(--win-shadow);
+  padding: 1px;
+  overflow: hidden;
 }
 
-html {
-  transition: background-color 100ms ease-out;
+.win-progress-fill {
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--bar-color, var(--primary)) 0px,
+    var(--bar-color, var(--primary)) 8px,
+    transparent 8px,
+    transparent 10px
+  );
+  transition: width 220ms ease-out;
 }
 
-body {
-  transition:
-    background-color 100ms ease-out,
-    color 100ms ease-out;
+/* Retro table zebra & hover */
+.win-table tbody tr:nth-child(even) {
+  background-color: var(--win-zebra);
+}
+
+.win-table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--accent) 22%, var(--win-well));
+}
+
+/* Status pills */
+.win-pill-success {
+  background: var(--win-success-bg);
+  color: var(--win-success-text);
+  border: 1.5px solid var(--win-dark);
+}
+
+.win-pill-warn {
+  background: var(--win-warn-bg);
+  color: var(--win-warn-text);
+  border: 1.5px solid var(--win-dark);
+}
+
+.win-pill-danger {
+  background: var(--win-danger-bg);
+  color: var(--win-danger-text);
+  border: 1.5px solid var(--win-dark);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -209,12 +693,12 @@ body {
   html,
   body {
     transition: none !important;
+    animation: none !important;
   }
 }
 
-/* ─── Clerk UI overrides ───────────────────────────────────── */
+/* ─── Clerk UI Overrides (Windows 98 Maximalist) ─────────────── */
 
-/* Force square corners on all Clerk elements */
 .cl-rootBox *,
 .cl-card,
 .cl-popoverBox *,
@@ -223,107 +707,88 @@ body {
   border-radius: 0 !important;
 }
 
-/* Clerk card — brutalist border + hard shadow */
-.cl-card {
-  border: 3px solid var(--foreground) !important;
-  box-shadow: 8px 8px 0px 0px var(--foreground) !important;
-  background: var(--card) !important;
-  font-family: Arial, Helvetica, sans-serif !important;
-}
-
-/* Popover (the UserButton dropdown) */
+.cl-card,
 .cl-userButtonPopoverCard {
-  border: 3px solid var(--foreground) !important;
-  box-shadow: 8px 8px 0px 0px var(--foreground) !important;
-  background: var(--card) !important;
+  border: 2px solid var(--win-dark) !important;
+  box-shadow:
+    inset 2px 2px 0 0 var(--win-highlight),
+    inset -2px -2px 0 0 var(--win-shadow),
+    6px 6px 0 0 var(--win-drop) !important;
+  background: var(--win-face) !important;
+  color: var(--foreground) !important;
+  font-family: var(--font-sans) !important;
 }
 
 .cl-userButtonPopoverActionButton {
-  font-weight: 900 !important;
+  font-weight: 700 !important;
   text-transform: uppercase !important;
-  letter-spacing: -0.02em !important;
-  border-radius: 0 !important;
+  color: var(--foreground) !important;
 }
 
 .cl-userButtonPopoverActionButton:hover {
   background: var(--accent) !important;
-  color: var(--foreground) !important;
+  color: var(--accent-foreground) !important;
 }
 
-/* Avatar border */
 .cl-avatarBox {
-  border: 3px solid var(--foreground) !important;
-  box-shadow: 3px 3px 0px 0px var(--foreground) !important;
-  border-radius: 0 !important;
+  border: 2px solid var(--win-dark) !important;
+  box-shadow:
+    inset 1px 1px 0 0 var(--win-highlight),
+    2px 2px 0 0 var(--win-drop) !important;
 }
 
-/* Primary buttons */
 .cl-formButtonPrimary {
   background: var(--primary) !important;
   color: var(--primary-foreground) !important;
-  border: 3px solid var(--foreground) !important;
-  box-shadow: 4px 4px 0px 0px var(--foreground) !important;
-  border-radius: 0 !important;
-  font-weight: 900 !important;
+  border: 2px solid var(--win-dark) !important;
+  box-shadow:
+    inset 2px 2px 0 0 rgba(255, 255, 255, 0.35),
+    inset -2px -2px 0 0 rgba(0, 0, 0, 0.45),
+    2px 2px 0 0 var(--win-drop) !important;
+  font-weight: 800 !important;
   text-transform: uppercase !important;
-  letter-spacing: -0.02em !important;
 }
 
 .cl-formButtonPrimary:hover {
-  background: var(--accent) !important;
-  color: var(--foreground) !important;
-  box-shadow: 6px 6px 0px 0px var(--foreground) !important;
+  background: var(--primary-hover) !important;
+  color: var(--primary-foreground) !important;
 }
 
-/* Inputs in Clerk forms */
 .cl-input {
-  border: 3px solid var(--foreground) !important;
-  border-radius: 0 !important;
+  border: 2px solid var(--win-dark) !important;
   background: var(--input) !important;
-  font-weight: 800 !important;
+  color: var(--foreground) !important;
+  box-shadow: inset 2px 2px 0 0 var(--win-shadow) !important;
 }
 
-.cl-input:focus {
-  border-color: var(--primary) !important;
-  box-shadow: 4px 4px 0px 0px var(--primary) !important;
-  outline: none !important;
-}
-
-/* Social buttons */
 .cl-socialButtonsBlockButton {
-  border: 3px solid var(--foreground) !important;
-  border-radius: 0 !important;
-  box-shadow: 4px 4px 0px 0px var(--foreground) !important;
-  font-weight: 900 !important;
+  border: 2px solid var(--win-dark) !important;
+  background: var(--win-face-alt) !important;
+  color: var(--foreground) !important;
+  box-shadow:
+    inset 1.5px 1.5px 0 0 var(--win-highlight),
+    inset -1.5px -1.5px 0 0 var(--win-shadow) !important;
+  font-weight: 800 !important;
   text-transform: uppercase !important;
 }
 
 .cl-socialButtonsBlockButton:hover {
   background: var(--accent) !important;
+  color: var(--accent-foreground) !important;
+}
+
+.cl-badge {
+  background: var(--accent) !important;
+  color: var(--accent-foreground) !important;
+  border: 1.5px solid var(--win-dark) !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+}
+
+.cl-headerTitle,
+.cl-profileSectionTitle,
+.cl-userPreviewMainIdentifier {
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
   color: var(--foreground) !important;
 }
-
-/* Badge */
-.cl-badge {
-  background: var(--primary) !important;
-  color: var(--primary-foreground) !important;
-  border: 2px solid var(--foreground) !important;
-  border-radius: 0 !important;
-  font-weight: 900 !important;
-  text-transform: uppercase !important;
-}
-
-/* Headings inside Clerk */
-.cl-headerTitle,
-.cl-profileSectionTitle {
-  font-weight: 900 !important;
-  text-transform: uppercase !important;
-  letter-spacing: -0.02em !important;
-}
-
-/* User preview name */
-.cl-userPreviewMainIdentifier {
-  font-weight: 900 !important;
-  text-transform: uppercase !important;
-}
-

@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { SyllabusParseItem } from "@/lib/syllabus-api";
 import type { GradeItemKind } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
 import { fetchWithCompression } from "@/lib/http";
-import { Lock } from "lucide-react";
+import { FileUp, Lock, Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
+import { WinCloseButton, useEscapeKey } from "./WinChrome";
+import { WinNumberInput } from "./WinNumberInput";
 
 const PdfPageSelector = dynamic(() => import("./PdfPageSelector").then((m) => m.PdfPageSelector), { ssr: false });
 
@@ -36,7 +38,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
   const [pdfMode, setPdfMode] = useState<"crop" | "select">("crop");
   const [selectedPages, setSelectedPages] = useState<number[]>([]);
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setPastedText("");
     setFile(null);
     setError(null);
@@ -46,23 +48,25 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     setTab("text");
     setPdfMode("crop");
     setSelectedPages([]);
-  };
+  }, []);
 
-  const close = () => {
+  const close = useCallback(() => {
     reset();
     setOpen(false);
-  };
+  }, [reset]);
+
+  useEscapeKey(open, close);
 
   const parseSyllabus = async () => {
     const adminToken = localStorage.getItem("admin-token");
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-    
+
     // We store an array of timestamps in localStorage loosely matching the server logic for better UX
     let parseHistory: number[] = [];
     try {
       parseHistory = JSON.parse(localStorage.getItem("parse-history") || "[]");
     } catch { parseHistory = []; }
-    
+
     const now = Date.now();
     const recentParses = parseHistory.filter(t => now - t < ONE_DAY_MS);
 
@@ -113,7 +117,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
               const newPdf = await PDFDocument.create();
               const copiedPages = await newPdf.copyPages(pdfDoc, pagesToCopy);
               copiedPages.forEach((page) => newPdf.addPage(page));
-              
+
               const pdfBytes = await newPdf.save();
               const pdfBlob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
               fileToUpload = new File([pdfBlob], file.name, { type: "application/pdf" });
@@ -162,7 +166,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
 
       setPreview(data.items);
       setWarnings(data.warnings);
-      
+
       // Update local history for UX
       const currentHistory = JSON.parse(localStorage.getItem("parse-history") || "[]");
       currentHistory.push(Date.now());
@@ -206,253 +210,273 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-accent"
+        className="win-btn win-btn-accent"
       >
+        <FileUp className="h-4 w-4" aria-hidden="true" />
         Import from syllabus
       </button>
 
       {open ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           role="presentation"
           onClick={close}
         >
           <div
             role="dialog"
+            aria-modal="true"
             aria-labelledby="syllabus-import-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-border bg-card p-6 text-card-foreground shadow-lg"
+            className="win-window flex max-h-[90vh] w-full max-w-2xl flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <h2 id="syllabus-import-title" className="text-lg font-semibold text-foreground">
-                Import from syllabus
-              </h2>
-              <button
-                type="button"
-                className="relative z-10 p-2 text-muted-foreground hover:text-foreground opacity-30 hover:opacity-100 transition-opacity cursor-pointer flex items-center justify-center rounded-md hover:bg-muted"
-                onClick={() => {
-                  const token = window.prompt("Enter admin token to bypass limits:");
-                  if (token !== null) {
-                    if (token.trim()) {
-                      localStorage.setItem("admin-token", token.trim());
-                      alert("Admin token saved.");
-                    } else {
-                      localStorage.removeItem("admin-token");
-                      alert("Admin token removed.");
-                    }
-                  }
-                }}
-                title="Admin Access"
-              >
-                <Lock className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Max two syllabus parses per day.
-            </p>
-
-            <div className="mt-4 inline-flex rounded-lg border border-border bg-muted/30 p-0.5 text-sm">
-              <button
-                type="button"
-                onClick={() => setTab("text")}
-                className={`rounded-md px-3 py-1.5 font-medium ${
-                  tab === "text" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                }`}
-              >
-                Paste text
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab("file")}
-                className={`rounded-md px-3 py-1.5 font-medium ${
-                  tab === "file" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                }`}
-              >
-                Upload file
-              </button>
-            </div>
-
-            {tab === "text" ? (
-              <label className="mt-4 block text-sm font-medium text-foreground">
-                Syllabus text
-                <textarea
-                  value={pastedText}
-                  onChange={(e) => {
-                    setPastedText(e.target.value);
-                    setError(null);
-                  }}
-                  rows={8}
-                  className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none ring-ring focus:ring-2"
-                  placeholder="Paste the grading policy section…"
-                />
-              </label>
-            ) : (
-              <div className="mt-4 space-y-4">
-                <label className="block text-sm font-medium text-foreground">
-                  File (PDF, Word, PowerPoint, HTML, text, or images)
-                  <input
-                    type="file"
-                    accept=".pdf,.doc,.docx,.txt,.ppt,.pptx,.html,.htm,.png,.jpg,.jpeg,.gif,.webp"
-                    onChange={(e) => {
-                      setFile(e.target.files?.[0] ?? null);
-                      setError(null);
-                      setSelectedPages([]);
-                    }}
-                    className="mt-2 block w-full cursor-pointer text-base font-bold text-foreground file:mr-4 file:cursor-pointer file:border-3 file:border-solid file:border-foreground file:bg-card file:px-4 file:py-2 file:text-base file:font-black file:uppercase file:text-foreground hover:file:translate-x-[2px] hover:file:translate-y-[2px] file:transition-all hover:file:bg-accent hover:file:text-accent-foreground"
-                  />
-                </label>
-                {file && file.name.toLowerCase().endsWith(".pdf") && (
-                  <div className="mt-4 space-y-4 rounded-md border border-border p-4 bg-muted/10">
-                    <fieldset className="space-y-2">
-                      <legend className="text-sm font-medium text-foreground mb-2">PDF scanning mode</legend>
-                      <label className="flex cursor-pointer items-center gap-2">
-                        <input
-                          type="radio"
-                          name="pdf-mode"
-                          checked={pdfMode === "crop"}
-                          onChange={() => setPdfMode("crop")}
-                        />
-                        <span className="text-sm">Scan the first few pages</span>
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-2">
-                        <input
-                          type="radio"
-                          name="pdf-mode"
-                          checked={pdfMode === "select"}
-                          onChange={() => setPdfMode("select")}
-                        />
-                        <span className="text-sm">Manually select pages</span>
-                      </label>
-                    </fieldset>
-
-                    {pdfMode === "crop" ? (
-                      <label className="block text-sm font-medium text-foreground pt-3 border-t border-border mt-3">
-                        Max pages to scan
-                        <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={maxPages}
-                          onChange={(e) => {
-                            setMaxPages(parseInt(e.target.value) || 10);
-                            setError(null);
-                          }}
-                          className="mt-1 block w-24 rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                        />
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Choose how many pages are uploaded to keep the size small.
-                        </p>
-                      </label>
-                    ) : (
-                      <div className="pt-3 border-t border-border mt-3">
-                        <PdfPageSelector
-                          file={file}
-                          selectedPages={selectedPages}
-                          onChange={setSelectedPages}
-                          maxSelectablePages={15}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
+            <div className="win-titlebar shrink-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <h2 id="syllabus-import-title" className="font-mono text-xs sm:text-sm">
+                  SYLLABUS_PARSER.EXE — IMPORT FROM SYLLABUS
+                </h2>
               </div>
-            )}
-
-            {error ? (
-              <p className="mt-3 text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void parseSyllabus()}
-                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              >
-                {loading ? "Parsing…" : "Parse syllabus"}
-              </button>
-              <button
-                type="button"
-                onClick={close}
-                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
-              >
-                Cancel
-              </button>
-            </div>
-
-            {preview !== null && preview.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">
-                No graded items were extracted. Try a clearer grading section, another format, or
-                paste more text.
-              </p>
-            ) : null}
-
-            {preview && preview.length > 0 ? (
-              <div className="mt-6 border-t border-border pt-4">
-                <h3 className="text-sm font-semibold text-foreground">Preview</h3>
-                {warnings?.length ? (
-                  <ul className="mt-2 list-inside list-disc text-sm text-amber-700 dark:text-amber-400">
-                    {warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="mt-3 overflow-x-auto rounded-md border border-border">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
-                        <th className="px-3 py-2 font-medium">Name</th>
-                        <th className="px-3 py-2 font-medium">Type</th>
-                        <th className="px-3 py-2 font-medium">Weight (%)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.map((row, idx) => (
-                        <tr key={`${row.name}-${idx}`} className="border-b border-border last:border-0">
-                          <td className="px-3 py-2 text-foreground">{row.name}</td>
-                          <td className="px-3 py-2 text-foreground">{KIND_LABEL[row.kind]}</td>
-                          <td className="px-3 py-2 tabular-nums text-foreground">
-                            {row.weightPercent.toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <fieldset className="mt-4 space-y-2">
-                  <legend className="text-sm font-medium text-foreground">Import mode</legend>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="import-mode"
-                      checked={mode === "append"}
-                      onChange={() => setMode("append")}
-                    />
-                    <span className="text-sm">Append to existing rows</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="import-mode"
-                      checked={mode === "replace"}
-                      onChange={() => setMode("replace")}
-                    />
-                    <span className="text-sm">Replace all existing rows</span>
-                  </label>
-                </fieldset>
-
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={apply}
-                  className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+                  className="win-ctrl-btn opacity-60 hover:opacity-100"
+                  onClick={() => {
+                    const token = window.prompt("Enter admin token to bypass limits:");
+                    if (token !== null) {
+                      if (token.trim()) {
+                        localStorage.setItem("admin-token", token.trim());
+                        alert("Admin token saved.");
+                      } else {
+                        localStorage.removeItem("admin-token");
+                        alert("Admin token removed.");
+                      }
+                    }
+                  }}
+                  title="Admin Access"
+                  aria-label="Admin access token"
                 >
-                  Apply to course
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                </button>
+                <WinCloseButton onClick={close} label="Close syllabus import dialog" />
+              </div>
+            </div>
+
+            <div className="overflow-y-auto p-5 space-y-4">
+              <p className="text-xs font-mono uppercase text-muted-foreground">
+                Max two syllabus parses per day.
+              </p>
+
+              {/* Accessible Tabs */}
+              <div className="inline-flex gap-1 border-b-2 border-[var(--win-dark)] w-full pb-2" role="tablist" aria-label="Import source">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "text"}
+                  onClick={() => setTab("text")}
+                  className={`win-btn ${tab === "text" ? "win-btn-primary" : ""}`}
+                >
+                  Paste text
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "file"}
+                  onClick={() => setTab("file")}
+                  className={`win-btn ${tab === "file" ? "win-btn-primary" : ""}`}
+                >
+                  Upload file
                 </button>
               </div>
-            ) : null}
+
+              {tab === "text" ? (
+                <label className="block text-xs font-black uppercase tracking-wider text-foreground">
+                  Syllabus text
+                  <textarea
+                    value={pastedText}
+                    onChange={(e) => {
+                      setPastedText(e.target.value);
+                      setError(null);
+                    }}
+                    rows={8}
+                    className="win-input mt-1.5 w-full font-mono text-sm"
+                    placeholder="Paste the grading policy section…"
+                  />
+                </label>
+              ) : (
+                <div className="space-y-4">
+                  <label className="block text-xs font-black uppercase tracking-wider text-foreground">
+                    File (PDF, Word, PowerPoint, HTML, text, or images)
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt,.ppt,.pptx,.html,.htm,.png,.jpg,.jpeg,.gif,.webp"
+                      onChange={(e) => {
+                        setFile(e.target.files?.[0] ?? null);
+                        setError(null);
+                        setSelectedPages([]);
+                      }}
+                      className="mt-2 block w-full cursor-pointer text-sm font-semibold text-foreground file:mr-3 file:cursor-pointer file:border-2 file:border-[var(--win-dark)] file:bg-[var(--win-face)] file:px-3 file:py-1.5 file:text-xs file:font-black file:uppercase file:text-foreground hover:file:bg-accent hover:file:text-accent-foreground"
+                    />
+                  </label>
+                  {file && file.name.toLowerCase().endsWith(".pdf") && (
+                    <div className="win-panel space-y-4 p-4">
+                      <fieldset className="space-y-2">
+                        <legend className="text-xs font-black uppercase tracking-wider text-foreground mb-2">
+                          PDF scanning mode
+                        </legend>
+                        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                          <input
+                            type="radio"
+                            name="pdf-mode"
+                            checked={pdfMode === "crop"}
+                            onChange={() => setPdfMode("crop")}
+                            className="win-radio"
+                          />
+                          <span>Scan the first few pages</span>
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                          <input
+                            type="radio"
+                            name="pdf-mode"
+                            checked={pdfMode === "select"}
+                            onChange={() => setPdfMode("select")}
+                            className="win-radio"
+                          />
+                          <span>Manually select pages</span>
+                        </label>
+                      </fieldset>
+
+                      {pdfMode === "crop" ? (
+                        <label className="block border-t border-[var(--win-shadow)] pt-3 text-xs font-black uppercase tracking-wider text-foreground">
+                          Max pages to scan
+                          <WinNumberInput
+                            min={1}
+                            max={100}
+                            step={1}
+                            value={maxPages}
+                            onValueChange={(v) => {
+                              setMaxPages(parseInt(v) || 10);
+                              setError(null);
+                            }}
+                            aria-label="Max pages to scan"
+                            className="mt-1 flex w-28"
+                          />
+                          <p className="mt-1 normal-case text-xs font-normal text-muted-foreground">
+                            Choose how many pages are uploaded to keep the size small.
+                          </p>
+                        </label>
+                      ) : (
+                        <div className="border-t border-[var(--win-shadow)] pt-3">
+                          <PdfPageSelector
+                            file={file}
+                            selectedPages={selectedPages}
+                            onChange={setSelectedPages}
+                            maxSelectablePages={15}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {error ? (
+                <p className="win-pill-danger px-3 py-2 text-sm font-bold" role="alert">
+                  {error}
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void parseSyllabus()}
+                  className="win-btn win-btn-primary"
+                >
+                  {loading ? "Parsing…" : "Parse syllabus"}
+                </button>
+                <button type="button" onClick={close} className="win-btn">
+                  Cancel
+                </button>
+              </div>
+
+              {preview !== null && preview.length === 0 ? (
+                <p className="win-well p-4 text-sm text-muted-foreground">
+                  No graded items were extracted. Try a clearer grading section, another format, or
+                  paste more text.
+                </p>
+              ) : null}
+
+              {preview && preview.length > 0 ? (
+                <div className="border-t-2 border-[var(--win-dark)] pt-4 space-y-4">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-foreground">
+                    Preview ({preview.length} items)
+                  </h3>
+                  {warnings?.length ? (
+                    <ul className="win-pill-warn list-inside list-disc p-3 text-sm font-semibold">
+                      {warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <div className="win-well overflow-x-auto">
+                    <table className="win-table w-full border-collapse text-sm">
+                      <thead>
+                        <tr className="border-b-2 border-[var(--win-dark)] bg-[var(--win-face-alt)] text-left text-xs font-black uppercase text-foreground">
+                          <th className="px-3 py-2">Name</th>
+                          <th className="px-3 py-2">Type</th>
+                          <th className="px-3 py-2">Weight (%)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {preview.map((row, idx) => (
+                          <tr key={`${row.name}-${idx}`} className="border-b border-[var(--win-shadow)] last:border-0">
+                            <td className="px-3 py-2 font-bold text-foreground">{row.name}</td>
+                            <td className="px-3 py-2 font-mono text-xs uppercase text-foreground">{KIND_LABEL[row.kind]}</td>
+                            <td className="px-3 py-2 font-mono font-bold tabular-nums text-foreground">
+                              {row.weightPercent.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <fieldset className="space-y-2">
+                    <legend className="text-xs font-black uppercase tracking-wider text-foreground">
+                      Import mode
+                    </legend>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="radio"
+                        name="import-mode"
+                        checked={mode === "append"}
+                        onChange={() => setMode("append")}
+                        className="win-radio"
+                      />
+                      <span>Append to existing rows</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="radio"
+                        name="import-mode"
+                        checked={mode === "replace"}
+                        onChange={() => setMode("replace")}
+                        className="win-radio"
+                      />
+                      <span>Replace all existing rows</span>
+                    </label>
+                  </fieldset>
+
+                  <button
+                    type="button"
+                    onClick={apply}
+                    className="win-btn win-btn-primary"
+                  >
+                    Apply to course
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}
