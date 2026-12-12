@@ -1,0 +1,15 @@
+{
+  "title": "STA100: best 5 of 6 problem sets, 40% minimum on the final",
+  "tags": ["drops", "final-minimum"],
+  "aliases": {},
+  "expected": {
+    "components": [
+      { "name": "Problem sets", "kind": "assignment", "weight": 30, "count": 6, "dropLowest": 1, "weightsByRank": null, "items": [] },
+      { "name": "Midterm test", "kind": "test", "weight": 25, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final exam", "kind": "test", "weight": 45, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final exam", "minimumPercent": 40, "belowMinimum": "fail", "capPercent": null },
+    "alternativeWeightings": [],
+    "notes": []
+  }
+}
