@@ -60,7 +60,7 @@ export function SyllabusImportPreview({ preview, truncated }: { preview: CourseI
 
   return (
     <div className="space-y-4">
-      <h3 className="text-sm font-semibold text-foreground">Preview</h3>
+      <h3 className="text-xs font-black uppercase tracking-wider text-foreground">Preview</h3>
 
       {truncated ? (
         <p className="text-sm text-muted-foreground">
@@ -69,9 +69,9 @@ export function SyllabusImportPreview({ preview, truncated }: { preview: CourseI
       ) : null}
 
       {preview.warnings.length > 0 ? (
-        <div>
-          <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Check before importing</p>
-          <ul className="mt-1 list-inside list-disc text-sm text-amber-700 dark:text-amber-400">
+        <div className="win-pill-warn p-3 text-sm font-semibold">
+          <p className="font-black">Check before importing</p>
+          <ul className="mt-1 list-inside list-disc">
             {preview.warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
@@ -79,32 +79,32 @@ export function SyllabusImportPreview({ preview, truncated }: { preview: CourseI
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full text-sm">
+      <div className="win-well overflow-x-auto">
+        <table className="win-table w-full border-collapse text-sm">
           <thead>
-            <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
-              <th className="px-3 py-2 font-medium">Name</th>
-              <th className="px-3 py-2 font-medium">Type</th>
-              <th className="px-3 py-2 font-medium">Weight</th>
-              <th className="px-3 py-2 font-medium">Details</th>
+            <tr className="border-b-2 border-[var(--win-dark)] bg-[var(--win-face-alt)] text-left text-xs font-black uppercase text-foreground">
+              <th className="px-3 py-2">Name</th>
+              <th className="px-3 py-2">Type</th>
+              <th className="px-3 py-2">Weight</th>
+              <th className="px-3 py-2">Details</th>
             </tr>
           </thead>
           <tbody>
             {table.map((r) => (
-              <tr key={r.id} className="border-b border-border last:border-0">
-                <td className="px-3 py-2 text-foreground">{r.name}</td>
-                <td className="px-3 py-2 text-foreground">{r.kind}</td>
-                <td className="px-3 py-2 tabular-nums text-foreground">{pct(r.weight)}</td>
+              <tr key={r.id} className="border-b border-[var(--win-shadow)] last:border-0">
+                <td className="px-3 py-2 font-bold text-foreground">{r.name}</td>
+                <td className="px-3 py-2 font-mono text-xs uppercase text-foreground">{r.kind}</td>
+                <td className="px-3 py-2 font-mono font-bold tabular-nums text-foreground">{pct(r.weight)}</td>
                 <td className="px-3 py-2 text-muted-foreground">{r.details}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="border-t border-border font-medium">
+            <tr className="border-t-2 border-[var(--win-dark)] font-black">
               <td className="px-3 py-2 text-foreground" colSpan={2}>
                 Total
               </td>
-              <td className="px-3 py-2 tabular-nums text-foreground">{pct(total)}</td>
+              <td className="px-3 py-2 font-mono tabular-nums text-foreground">{pct(total)}</td>
               <td />
             </tr>
           </tfoot>
