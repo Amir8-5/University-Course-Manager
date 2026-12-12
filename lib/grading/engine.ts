@@ -119,23 +119,51 @@ export function gradeScheme(course: GradingCourse, scheme: GradingScheme): Schem
 }
 
 /**
+ * Adds placeholder rows for items expected but not listed yet, and a single
+ * row for any category with no items, so every remaining share of the grade
+ * shows up as ungraded work.
+ */
+export function withPlaceholders(course: GradingCourse): GradingCourse {
+  const extra: Assessment[] = [];
+  for (const c of course.categories) {
+    const listed = course.assessments.filter((a) => a.categoryId === c.id).length;
+    const expected = c.expectedCount ?? (listed === 0 ? 1 : 0);
+    for (let i = listed; i < expected; i++) {
+      extra.push({ id: `${c.id}:placeholder:${i}`, categoryId: c.id, name: `${c.name} ${i + 1}`, earned: null });
+    }
+  }
+  return extra.length ? { ...course, assessments: [...course.assessments, ...extra] } : course;
+}
+
+/** Every listed and expected item has a score. */
+export function isFullyGraded(course: GradingCourse): boolean {
+  return withPlaceholders(course).assessments.every((a) => assessmentPercent(a) !== null);
+}
+
+/**
  * Grades a course on the work graded so far.
  *
- * Every scheme is evaluated and the highest grade is used, as course outlines
- * with alternative schemes promise. The final-exam rule then caps the grade
- * (or marks the course failed) if the final is below its minimum.
+ * Course outlines with alternative schemes promise the best of them for the
+ * finished course, so once everything is graded the highest grade is used.
+ * Until then the first scheme gives the grade: a scheme that puts more weight
+ * on ungraded work rests on less of what's graded, so its grade now can look
+ * far better than it will end up. The final-exam rule then caps the grade (or
+ * marks the course failed) if the final is below its minimum.
  */
 export function gradeCourse(course: GradingCourse): CourseResult {
   const schemes = course.schemes?.length ? course.schemes : [DEFAULT_SCHEME];
   const results = schemes.map((s) => gradeScheme(course, s));
-  const best = results.reduce((b, r) => ((r.grade ?? -Infinity) > (b.grade ?? -Infinity) ? r : b));
+  const fullyGraded = isFullyGraded(course);
+  const inUse = fullyGraded
+    ? results.reduce((b, r) => ((r.grade ?? -Infinity) > (b.grade ?? -Infinity) ? r : b))
+    : results[0];
 
   const finalCategory = course.finalCategoryId
-    ? best.categories.find((c) => c.categoryId === course.finalCategoryId)
+    ? inUse.categories.find((c) => c.categoryId === course.finalCategoryId)
     : undefined;
   const rule = course.finalExamRule;
 
-  let grade = best.grade;
+  let grade = inUse.grade;
   let status: FinalExamStatus = "no_rule";
   let failsCourse = false;
 
@@ -153,12 +181,13 @@ export function gradeCourse(course: GradingCourse): CourseResult {
 
   return {
     grade,
-    gradeBeforeRules: best.grade,
-    scheme: best,
+    gradeBeforeRules: inUse.grade,
+    scheme: inUse,
     schemes: results,
-    weightGraded: best.weightGraded,
-    weightRemaining: best.totalWeight - best.weightGraded,
-    pointsEarned: best.pointsEarned + (course.bonusPoints ?? 0),
+    fullyGraded,
+    weightGraded: inUse.weightGraded,
+    weightRemaining: inUse.totalWeight - inUse.weightGraded,
+    pointsEarned: inUse.pointsEarned + (course.bonusPoints ?? 0),
     finalExam: {
       status,
       average: finalCategory?.average ?? null,

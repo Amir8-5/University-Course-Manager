@@ -12,7 +12,7 @@ import { CategorySection } from "@/components/CategorySection";
 import { GradeItemRow } from "@/components/GradeItemRow";
 import { GradingSettings } from "@/components/GradingSettings";
 import { WhatDoINeed } from "@/components/WhatDoINeed";
-import { gradeCourseModel } from "@/lib/grading/course";
+import { gradeCourseModel, schemeAheadModel } from "@/lib/grading/course";
 import { makeCourse, makeItem } from "./fixtures";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -87,6 +87,31 @@ describe("What do I need? and grading rules", () => {
     expect(html).toMatch(/A\+ 90% 85\.64% 85\.64%/);
     expect(html).toMatch(/B- 70% 40\.00% 40\.00%/); // not 34.36%: below 40% the grade is capped at 47%
     expect(html).toMatch(/D- 50% 40\.00%/);
+  });
+
+  it("keeps the listed weights until the final is graded, and says which weighting is ahead", () => {
+    const course = csc384();
+    const final = course.items.at(-1)!;
+    const withScheme = {
+      ...course,
+      grading: {
+        ...course.grading,
+        schemes: [{ id: crypto.randomUUID(), name: "Heavier final", weights: { [final.id]: 59, [course.grading.categories[1].id]: 0 } }],
+      },
+    };
+    const result = gradeCourseModel(withScheme);
+
+    // Not 100%: under Heavier final only the assignments and surveys are graded so far.
+    expect(result.scheme.name).toBe("Weights as listed");
+    expect(result.grade).toBeCloseTo(92.78688525, 8);
+    // 92.79% on the final under Heavier final: 39.9 + 1 + 59 × 92.79%.
+    expect(schemeAheadModel(withScheme)).toEqual({
+      name: "Heavier final",
+      grade: expect.closeTo(95.6442623, 6),
+      inUseGrade: expect.closeTo(92.78688525, 6),
+    });
+    const html = text(renderToStaticMarkup(createElement(GradingSettings, { course: withScheme, result })));
+    expect(html).toContain("In use now: Weights as listed");
   });
 
   it("uses the best of the listed weights and each alternative weighting", () => {

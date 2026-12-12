@@ -1,5 +1,6 @@
 import type { Course, CourseGrading, GradeItem } from "../types";
 import { gradeCourse } from "./engine";
+import { schemeAhead, type SchemeAhead } from "./solver";
 import type { CourseResult, GradingCourse } from "./types";
 
 /** The weights set on categories and items, as a scheme of their own. */
@@ -68,4 +69,8 @@ export function toGradingCourse(course: Pick<Course, "grading" | "items">): Grad
 
 export function gradeCourseModel(course: Pick<Course, "grading" | "items">): CourseResult {
   return gradeCourse(toGradingCourse(course));
+}
+
+export function schemeAheadModel(course: Pick<Course, "grading" | "items">): SchemeAhead | null {
+  return schemeAhead(toGradingCourse(course));
 }

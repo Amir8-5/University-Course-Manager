@@ -6,6 +6,7 @@ import {
   neededByLetter,
   neededOnFinal,
   neededOnRemaining,
+  schemeAhead,
 } from "@/lib/grading/solver";
 import { termSummary } from "@/lib/grading/term";
 import { CSC301, CSC311, CSC369, CSC384, PHL245, withScores } from "./workbook-courses";
@@ -60,6 +61,23 @@ describe("what do I need? (workbook 'What I Need' tab)", () => {
     expect(rows[0]).toMatchObject({ letter: "A+", minPercent: 90 });
     expect(rows[0].onRemaining.score).toBeCloseTo(98.58621034, PRECISION);
     expect(rows.map((r) => r.letter)).not.toContain("F");
+  });
+});
+
+describe("which scheme is ahead", () => {
+  it("CSC369 before the final: scheme 3 would count at the current average", () => {
+    const ahead = schemeAhead(withScores(CSC369, "final", [null]));
+    // Every remaining point at 83.65%: 35 + 24 × 64.5667% + 41 × 83.65% under scheme 3.
+    expect(ahead).toEqual({
+      name: "Midterms 12% each, final 41%",
+      grade: expect.closeTo(84.790923, PRECISION),
+      inUseGrade: expect.closeTo(83.6461538, PRECISION),
+    });
+  });
+
+  it("is null with one scheme or once everything is graded", () => {
+    expect(schemeAhead(CSC384)).toBeNull();
+    expect(schemeAhead(CSC369)).toBeNull();
   });
 });
 
