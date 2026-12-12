@@ -1,0 +1,24 @@
+SYS369 Operating Systems                                        Fall 2026
+
+Marking scheme
+- Tutorial exercises: 10% (10 tutorials, 1% each)
+- Assignments: 24% (four assignments, 6% each)
+- Midterms: 30% (two midterms, 15% each)
+- Final exam: 35%
+- Course experience surveys: 1%
+
+Your final mark will be computed with each of the following three schemes, and
+you will receive the highest of the three:
+  Scheme A: midterms 15% each, final exam 35%
+  Scheme B: midterms 13.5% each, final exam 38%
+  Scheme C: midterms 12% each, final exam 41%
+All other components keep the weights above in every scheme.
+
+You must obtain at least 35% on the final exam to pass the course, whatever
+your term work.
+
+Late assignments: each student has 4 grace days for the term. After that, a
+late assignment receives 0.
+
+Missed midterm: with documentation, the weight of a missed midterm is moved to
+the final exam.

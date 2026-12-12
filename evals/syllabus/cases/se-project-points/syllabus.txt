@@ -1,0 +1,21 @@
+SWE301: Introduction to Software Engineering — Winter 2027
+
+How you are graded
+
+This course is graded out of 200 points. There is no final exam; the term ends
+with a demo of your team's product.
+
+Item                              Points
+Quiz 1 (individual)               6
+Quizzes 2 and 3 (individual)      8 total
+Deliverables 1-3 (team)           96 total (32 each)
+Deliverable 4 (team)              30
+Deliverable 5: final demo (team)  40
+Mid-project check-in              2
+Participation                     16
+Final reflection (individual)     2
+
+Deliverable due dates: D1 Jan 23, D2 Feb 13, D3 Mar 6, D4 Mar 27, D5 Apr 10.
+
+Team grades may be adjusted by up to 20% per person based on peer evaluations.
+Submissions up to 24 hours late lose 5 points.

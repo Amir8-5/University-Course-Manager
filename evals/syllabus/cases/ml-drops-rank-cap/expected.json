@@ -1,0 +1,19 @@
+{
+  "title": "ML course: best 8 of 11 twice, better test worth more, final below 40% caps at 47%",
+  "tags": ["drops", "rank-weights", "final-cap", "count-in-prose"],
+  "aliases": { "Weekly preparation": ["Preparation", "Prep tasks"], "Weekly in-class exercises": ["Exercises"], "Ethics module": ["Ethics"], "Course survey": ["Survey"] },
+  "expected": {
+    "components": [
+      { "name": "Weekly preparation", "kind": "assignment", "weight": 6, "count": 11, "dropLowest": 3, "weightsByRank": null, "items": [] },
+      { "name": "Weekly in-class exercises", "kind": "assignment", "weight": 6, "count": 11, "dropLowest": 3, "weightsByRank": null, "items": [] },
+      { "name": "Term tests", "kind": "test", "weight": 30, "count": 2, "dropLowest": 0, "weightsByRank": [20, 10], "items": [] },
+      { "name": "Final project", "kind": "assignment", "weight": 15, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Ethics module", "kind": "other", "weight": 1, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Course survey", "kind": "other", "weight": 0.5, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final exam", "kind": "test", "weight": 41.5, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final exam", "minimumPercent": 40, "belowMinimum": "cap", "capPercent": 47 },
+    "alternativeWeightings": [],
+    "notes": []
+  }
+}

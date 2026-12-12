@@ -1,0 +1,16 @@
+{
+  "title": "AI course: dated schedule table, final below 40% caps the grade at 47%",
+  "tags": ["due-dates", "final-cap", "per-item-weights"],
+  "aliases": { "Final Examination": ["Final exam"], "Weekly feedback surveys": ["Surveys"] },
+  "expected": {
+    "components": [
+      { "name": "Assignments", "kind": "assignment", "weight": 40, "count": 4, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Assignment 1: Search", "dueDate": "2026-09-19" }, { "name": "Assignment 2: Constraint satisfaction", "dueDate": "2026-10-10" }, { "name": "Assignment 3: Game trees", "dueDate": "2026-10-31" }, { "name": "Assignment 4: Probabilistic reasoning", "dueDate": "2026-11-28" }] },
+      { "name": "Term Tests", "kind": "test", "weight": 20, "count": 2, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Term Test 1", "dueDate": "2026-10-15" }, { "name": "Term Test 2", "dueDate": "2026-11-18" }] },
+      { "name": "Final Examination", "kind": "test", "weight": 39, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Weekly feedback surveys", "kind": "other", "weight": 1, "count": 5, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final Examination", "minimumPercent": 40, "belowMinimum": "cap", "capPercent": 47 },
+    "alternativeWeightings": [],
+    "notes": []
+  }
+}

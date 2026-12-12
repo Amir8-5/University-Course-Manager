@@ -1,0 +1,20 @@
+{
+  "title": "Software engineering course graded in points, with deliverable dates and no final exam",
+  "tags": ["points", "due-dates", "no-final"],
+  "aliases": { "Quizzes 2 and 3": ["Quizzes"], "Deliverables 1-3": ["Deliverables"], "Deliverable 5": ["Final demo"], "Mid-project check-in": ["Check-in"], "Final reflection": ["Reflection"] },
+  "expected": {
+    "components": [
+      { "name": "Quiz 1", "kind": "test", "weight": 3, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Quizzes 2 and 3", "kind": "test", "weight": 4, "count": 2, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Deliverables 1-3", "kind": "assignment", "weight": 48, "count": 3, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Deliverable 1", "dueDate": "2027-01-23" }, { "name": "Deliverable 2", "dueDate": "2027-02-13" }, { "name": "Deliverable 3", "dueDate": "2027-03-06" }] },
+      { "name": "Deliverable 4", "kind": "assignment", "weight": 15, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Deliverable 4", "dueDate": "2027-03-27" }] },
+      { "name": "Deliverable 5", "kind": "assignment", "weight": 20, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Deliverable 5", "dueDate": "2027-04-10" }] },
+      { "name": "Mid-project check-in", "kind": "other", "weight": 1, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Participation", "kind": "other", "weight": 8, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final reflection", "kind": "assignment", "weight": 1, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": null,
+    "alternativeWeightings": [],
+    "notes": []
+  }
+}

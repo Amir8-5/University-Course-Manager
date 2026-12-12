@@ -11,6 +11,8 @@ vi.mock("@/app/actions/db", () => ({
 import { CategorySection } from "@/components/CategorySection";
 import { GradeItemRow } from "@/components/GradeItemRow";
 import { GradingSettings } from "@/components/GradingSettings";
+import { SyllabusImportPreview } from "@/components/SyllabusImportPreview";
+import { toCourseImport } from "@/lib/syllabus/to-course";
 import { WhatDoINeed } from "@/components/WhatDoINeed";
 import { gradeCourseModel, schemeAheadModel } from "@/lib/grading/course";
 import { makeCourse, makeItem } from "./fixtures";
@@ -144,5 +146,36 @@ describe("What do I need? and grading rules", () => {
     expect(result.grade).toBeCloseTo(96.95, 8);
     const html = text(renderToStaticMarkup(createElement(GradingSettings, { course: graded, result })));
     expect(html).toContain("In use now: Heavier final");
+  });
+});
+
+describe("SyllabusImportPreview", () => {
+  it("shows categories, the final-exam rule, weightings, warnings and notes", () => {
+    const group = { kind: "assignment" as const, dropLowest: 0, weightsByRank: null, items: [] };
+    const preview = toCourseImport({
+      components: [
+        { ...group, name: "Weekly preparation", weight: 6, count: 11, dropLowest: 3 },
+        { ...group, name: "Term tests", kind: "test", weight: 30, count: 2, weightsByRank: [20, 10] },
+        { ...group, name: "Labs", weight: 10, count: null, dropLowest: 1 },
+        { ...group, name: "Final exam", kind: "test", weight: 41.5, count: 1, items: [{ name: "Final exam", dueDate: "2026-12-15" }] },
+      ],
+      finalExam: { component: "Final exam", minimumPercent: 40, belowMinimum: "cap", capPercent: 47 },
+      alternativeWeightings: [{ name: "Heavier final", weights: [{ component: "Final exam", weight: 51.5 }, { component: "Term tests", weight: 20 }] }],
+      notes: ["A missed test's weight moves to the final."],
+    });
+
+    const html = text(renderToStaticMarkup(createElement(SyllabusImportPreview, { preview, truncated: true })));
+
+    expect(html).toContain("only the parts about grading were read");
+    expect(html).toContain("Weekly preparation Assignment 6% best 8 of 11 count");
+    expect(html).toContain("Term tests Test 30% 2 items · by rank: 20%, 10%");
+    expect(html).toContain("Labs — 10% number of items not given · lowest 1 dropped");
+    expect(html).toContain("how many there are, so add them as they come"); // warning for Labs
+    expect(html).toContain("Final exam Test 41.5% due 2026-12-15");
+    expect(html).toContain("Total 87.5%");
+    expect(html).toContain("Weights add up to 87.5%, not 100%."); // a warning to check
+    expect(html).toContain("Final-exam rule: below 40% on Final exam, the course grade is capped at 47%.");
+    expect(html).toContain("Heavier final: Final exam 51.5%, Term tests 20%");
+    expect(html).toContain("weight moves to the final.");
   });
 });

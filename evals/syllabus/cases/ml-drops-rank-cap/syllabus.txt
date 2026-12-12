@@ -1,0 +1,29 @@
+MLX311 Introduction to Machine Learning — Course Information, Fall 2026
+
+1. Assessment overview
+  Component                      Weight
+  Weekly preparation             6%
+  Weekly in-class exercises      6%
+  Term tests                     30%
+  Final project                  15%
+  Ethics module                  1%
+  Course survey                  0.5%
+  Final exam                     41.5%
+
+2. Weekly preparation and exercises
+Each of the 11 teaching weeks has a short preparation task, due before lecture,
+and an in-class exercise done in tutorial. Only your best 8 preparation tasks and
+your best 8 in-class exercises count, so you can miss up to three of each for
+any reason without asking for an accommodation.
+
+3. Term tests
+There are two term tests (weeks 5 and 10). Your better test result is worth 20%
+of the course grade and the other one 10%.
+
+4. Final exam
+To pass the course you need at least 40% on the final exam. If you score below
+40% on the final, your course grade will be the lower of your calculated grade
+and 47%.
+
+5. Project
+Groups of 2-3 students. Projects submitted late lose 10% per day, up to 3 days.
