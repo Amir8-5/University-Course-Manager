@@ -12,6 +12,8 @@ import {
 import { gradeCourseModel, isStandalone } from "@/lib/grading/course";
 import { GradeItemRow } from "./GradeItemRow";
 import { CategorySection } from "./CategorySection";
+import { GradingSettings } from "./GradingSettings";
+import { WhatDoINeed } from "./WhatDoINeed";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 import { LoadError } from "./LoadError";
 import CourseLoading from "@/app/course/[id]/loading";
@@ -168,6 +170,15 @@ export function CourseDetail({ courseId }: Props) {
               </select>
             </label>
           </div>
+          <label className="flex items-center gap-2 text-base font-bold text-foreground uppercase">
+            <input
+              type="checkbox"
+              checked={course.passFail}
+              onChange={(e) => updateCourseMeta(course.id, { passFail: e.target.checked })}
+              className="h-5 w-5 accent-primary"
+            />
+            Pass/fail (left out of GPA)
+          </label>
         </div>
         <div className="shrink-0 flex flex-col gap-3 items-stretch sm:items-end">
           <button
@@ -338,7 +349,15 @@ export function CourseDetail({ courseId }: Props) {
                 The final is below the minimum needed to pass the course.
               </p>
             ) : null}
+            {result.finalExam.status === "below_minimum" && !result.failsCourse ? (
+              <p className="mt-1 font-bold text-destructive">
+                The final is below its minimum, so the grade is capped.
+              </p>
+            ) : null}
           </div>
+
+          <WhatDoINeed course={course} />
+          <GradingSettings course={course} result={result} />
         </section>
       )}
     </main>

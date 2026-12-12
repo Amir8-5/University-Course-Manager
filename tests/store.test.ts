@@ -148,6 +148,34 @@ describe("categories", () => {
   });
 });
 
+describe("grading rules", () => {
+  it("keeps rules within what the server accepts and drops ones that point nowhere", () => {
+    const c = course();
+    useCoursesStore.setState({ courses: [c] });
+    const final = c.items[2];
+
+    useCoursesStore.getState().updateGrading(c.id, {
+      finalCategoryId: final.id,
+      finalExamRule: { minPercent: 140, capPercent: -3 },
+      bonusPoints: -1,
+      schemes: [{ id: crypto.randomUUID(), name: "Alt", weights: { [final.id]: 250, [crypto.randomUUID()]: 10 } }],
+    });
+
+    const { grading } = useCoursesStore.getState().courses[0];
+    expect(grading.finalExamRule).toEqual({ minPercent: 100, capPercent: 0 });
+    expect(grading.bonusPoints).toBe(0);
+    expect(grading.schemes[0].weights).toEqual({ [final.id]: 100 });
+    expect(CourseSchema.safeParse(useCoursesStore.getState().courses[0]).success).toBe(true);
+  });
+
+  it("marks a course pass/fail", () => {
+    const c = course();
+    useCoursesStore.setState({ courses: [c] });
+    useCoursesStore.getState().updateCourseMeta(c.id, { passFail: true });
+    expect(useCoursesStore.getState().courses[0].passFail).toBe(true);
+  });
+});
+
 describe("loading", () => {
   it("keeps courses created before the server response arrived", () => {
     const remote = course({ title: "From server" });
