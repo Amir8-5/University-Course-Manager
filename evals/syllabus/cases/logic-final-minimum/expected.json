@@ -1,0 +1,15 @@
+{
+  "title": "Logic course: per-item weights, a final the course can't be passed without, distracting policies",
+  "tags": ["per-item-weights", "final-minimum", "distractors"],
+  "aliases": { "In-Class Tests": ["Tests", "Term tests"], "Weekly Online Quizzes": ["Quizzes"] },
+  "expected": {
+    "components": [
+      { "name": "In-Class Tests", "kind": "test", "weight": 55, "count": 4, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Weekly Online Quizzes", "kind": "test", "weight": 10, "count": 12, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final Exam", "kind": "test", "weight": 35, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final Exam", "minimumPercent": 40, "belowMinimum": "fail", "capPercent": null },
+    "alternativeWeightings": [],
+    "notes": ["A missed test's weight moves to the other tests."]
+  }
+}

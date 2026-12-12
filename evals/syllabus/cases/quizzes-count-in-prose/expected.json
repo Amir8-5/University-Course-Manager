@@ -1,0 +1,16 @@
+{
+  "title": "Economics course: quiz count and drops only in the prose, not the grading table",
+  "tags": ["count-in-prose", "drops"],
+  "aliases": { "Midterm exam": ["Midterm"] },
+  "expected": {
+    "components": [
+      { "name": "Quizzes", "kind": "test", "weight": 15, "count": 10, "dropLowest": 2, "weightsByRank": null, "items": [] },
+      { "name": "Problem sets", "kind": "assignment", "weight": 15, "count": 5, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Midterm exam", "kind": "test", "weight": 30, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final exam", "kind": "test", "weight": 40, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final exam", "minimumPercent": null, "belowMinimum": null, "capPercent": null },
+    "alternativeWeightings": [],
+    "notes": ["A missed midterm's weight is added to the final exam."]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "title": "OS course: best of three weightings, final below 35% fails",
+  "tags": ["alternative-weightings", "final-minimum", "per-item-weights"],
+  "aliases": { "Tutorial exercises": ["Tutorials"], "Course experience surveys": ["Surveys"] },
+  "expected": {
+    "components": [
+      { "name": "Tutorial exercises", "kind": "assignment", "weight": 10, "count": 10, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Assignments", "kind": "assignment", "weight": 24, "count": 4, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Midterms", "kind": "test", "weight": 30, "count": 2, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final exam", "kind": "test", "weight": 35, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Course experience surveys", "kind": "other", "weight": 1, "count": null, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final exam", "minimumPercent": 35, "belowMinimum": "fail", "capPercent": null },
+    "alternativeWeightings": [
+      { "name": "Scheme B", "weights": [{ "component": "Midterms", "weight": 27 }, { "component": "Final exam", "weight": 38 }] },
+      { "name": "Scheme C", "weights": [{ "component": "Midterms", "weight": 24 }, { "component": "Final exam", "weight": 41 }] }
+    ],
+    "notes": []
+  }
+}

@@ -1,0 +1,23 @@
+AIN384 Introduction to Artificial Intelligence
+Fall 2026 | Lectures Mon/Wed 11:10 | Tutorials Fri
+
+EVALUATION
+Assignments (4 x 10%) ......................... 40%
+Term Tests (2 x 10%) ........................... 20%
+Final Examination ............................. 39%
+Weekly feedback surveys (5 x 0.2%) .............. 1%
+
+Important: students who earn less than 40% on the final examination will
+receive a final course grade no higher than 47%.
+
+SCHEDULE OF ASSESSMENTS
+Week  Date     Item
+2     Sep 19   Assignment 1 due: Search
+5     Oct 10   Assignment 2 due: Constraint satisfaction
+6     Oct 15   Term Test 1 (in lecture)
+8     Oct 31   Assignment 3 due: Game trees
+10    Nov 18   Term Test 2 (in lecture)
+12    Nov 28   Assignment 4 due: Probabilistic reasoning
+
+Each assignment may be submitted up to 2 days late with a 10% penalty per day.
+Remark requests must be made within one week of the grade release.
