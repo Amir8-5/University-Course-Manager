@@ -7,21 +7,28 @@ import { gpaFromCourses } from "@/lib/grades";
 import { MAX_GPA } from "@/lib/gpa-scales";
 import { AddCourseDialog } from "./AddCourseDialog";
 import { CourseCard } from "./CourseCard";
-import { GpaChart, COLORS } from "./GpaChart";
+import { GpaChart } from "./GpaChart";
 import { GpaScaleManager } from "./GpaScaleManager";
+import { LoadError } from "./LoadError";
+import DashboardLoading from "@/app/loading";
+import { courseColors } from "@/lib/course-colors";
 
 export function Dashboard() {
   const courses = useCoursesStore((s) => s.courses);
+  const loadStatus = useCoursesStore((s) => s.loadStatus);
   const scaleType = useGpaScaleStore((s) => s.scaleType);
   const grades = useGpaScaleStore((s) => s.grades);
   const gpa = gpaFromCourses(courses, grades);
   const maxGpa = MAX_GPA[scaleType];
 
-  const { inProgress, completed } = useMemo(() => {
+  const { inProgress, completed, colors } = useMemo(() => {
     const inProgress = courses.filter((c) => c.status === "in_progress");
     const completed = courses.filter((c) => c.status === "completed");
-    return { inProgress, completed };
+    return { inProgress, completed, colors: courseColors(courses) };
   }, [courses]);
+
+  if (loadStatus === "loading") return <DashboardLoading />;
+  if (loadStatus === "error") return <LoadError />;
 
   const hasAny = courses.length > 0;
 
@@ -64,9 +71,9 @@ export function Dashboard() {
                 </p>
               ) : (
                 <ul className="grid gap-4 sm:grid-cols-2">
-                  {inProgress.map((course, i) => (
+                  {inProgress.map((course) => (
                     <li key={course.id}>
-                      <CourseCard course={course} color={COLORS[i % COLORS.length]} />
+                      <CourseCard course={course} color={colors.get(course.id)} />
                     </li>
                   ))}
                 </ul>
