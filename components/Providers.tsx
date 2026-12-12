@@ -1,41 +1,67 @@
 "use client";
 
 import { useEffect } from "react";
-
-import { useCoursesStore } from "@/lib/store";
-import { useGpaScaleStore } from "@/lib/gpa-store";
 import { useAuth } from "@clerk/nextjs";
-import { fetchCoursesAction, fetchGpaScaleAction } from "@/app/actions/db";
+import { flushPendingSaves, hasPendingSaves, useCoursesStore } from "@/lib/store";
+import { defaultsForScale, useGpaScaleStore } from "@/lib/gpa-store";
+import { loadUserDataAction } from "@/app/actions/db";
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
 
   useEffect(() => {
     if (!isLoaded) return;
 
-    if (isSignedIn) {
-      const run = async () => {
-        try {
-          // Fetch courses
-          const remoteCourses = await fetchCoursesAction();
-          useCoursesStore.setState({ courses: remoteCourses });
-
-          // Fetch GPA scale
-          const remoteGpa = await fetchGpaScaleAction();
-          if (remoteGpa) {
-            useGpaScaleStore.setState({ scaleType: remoteGpa.scaleType, grades: remoteGpa.grades });
-          }
-        } catch(e) { 
-          console.error("Failed to hydrate from DB", e);
-        }
-      };
-      run();
-    } else {
-      // Offline fallback: we could clear state when signed out or leave it default
-      useCoursesStore.setState({ courses: [] });
-      useGpaScaleStore.getState().resetToDefaults();
+    if (!isSignedIn || !userId) {
+      useCoursesStore.getState().reset();
+      // Local reset only: saving defaults for a signed-out visitor would just fail.
+      useGpaScaleStore.setState({ scaleType: "4.0", grades: defaultsForScale("4.0") });
+      return;
     }
-  }, [isLoaded, isSignedIn]);
+
+    let cancelled = false;
+    useCoursesStore.getState().startLoading(userId);
+
+    loadUserDataAction()
+      .then(({ courses, gpaScale }) => {
+        if (cancelled) return;
+        useCoursesStore.getState().hydrate(courses);
+        if (gpaScale) {
+          useGpaScaleStore.setState({
+            scaleType: gpaScale.scaleType,
+            // Letter lookup walks the table top-down, so keep it sorted highest first.
+            grades: [...gpaScale.grades].sort((a, b) => b.minPercent - a.minPercent),
+          });
+        }
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        console.error("Failed to load data", e);
+        useCoursesStore.getState().setLoadError();
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, isSignedIn, userId]);
+
+  // Push debounced edits out before the tab is hidden or closed, and warn if some are still in flight.
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void flushPendingSaves();
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!hasPendingSaves()) return;
+      void flushPendingSaves();
+      e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, []);
 
   return <>{children}</>;
 }

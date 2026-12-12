@@ -4,7 +4,7 @@ import { neon } from '@neondatabase/serverless';
 import { auth } from '@clerk/nextjs/server';
 import type { Course, GradeItem } from '@/lib/types';
 import type { GpaScaleType, GradeRow } from '@/lib/gpa-scales';
-import { CourseSchema, GpaScaleSchema, IdSchema } from '@/lib/validation';
+import { CourseSchema, GpaScaleSchema, IdSchema, parseStoredGrading } from '@/lib/validation';
 
 const sql = neon(process.env.UNIVERSITY_DATABASE_URL || process.env.DATABASE_URL!, {
   fetchOptions: { cache: 'no-store' },
@@ -49,12 +49,14 @@ export async function fetchCoursesAction(): Promise<Course[]> {
   // One round trip, one consistent snapshot for both tables.
   const [courses, items] = await sql.transaction(
     [
-      sql`SELECT id, title, code, credit_hours, status, final_percent
+      sql`SELECT id, title, code, credit_hours, status, final_percent, pass_fail, grading
           FROM courses WHERE user_id = ${userId}`,
-      sql`SELECT g.id, g.course_id, g.kind, g.name, g.score, g.weight
+      sql`SELECT g.id, g.course_id, g.kind, g.name, g.score, g.weight, g.category_id, g.possible,
+                 to_char(g.due_date, 'YYYY-MM-DD') AS due_date
           FROM grade_items g
           JOIN courses c ON c.id = g.course_id
-          WHERE c.user_id = ${userId}`,
+          WHERE c.user_id = ${userId}
+          ORDER BY g.course_id, g.position`,
     ],
     { readOnly: true },
   );
@@ -62,7 +64,16 @@ export async function fetchCoursesAction(): Promise<Course[]> {
   const itemsByCourse = new Map<string, GradeItem[]>();
   for (const i of items) {
     const list = itemsByCourse.get(i.course_id) ?? [];
-    list.push({ id: i.id, kind: i.kind, name: i.name, score: i.score, weight: i.weight });
+    list.push({
+      id: i.id,
+      kind: i.kind,
+      name: i.name,
+      score: i.score,
+      weight: i.weight,
+      categoryId: i.category_id,
+      possible: i.possible,
+      dueDate: i.due_date,
+    });
     itemsByCourse.set(i.course_id, list);
   }
 
@@ -73,6 +84,8 @@ export async function fetchCoursesAction(): Promise<Course[]> {
     creditHours: c.credit_hours,
     status: c.status,
     finalPercent: c.final_percent,
+    passFail: c.pass_fail,
+    grading: parseStoredGrading(c.grading),
     items: itemsByCourse.get(c.id) ?? [],
   }));
 }
@@ -87,11 +100,11 @@ export async function loadUserDataAction(): Promise<{
 }
 
 /**
- * Saves a course and replaces its grade items in a single transaction.
+ * Saves a course, its grading setup and its grade items in a single transaction.
  *
  * Every statement is scoped to the signed-in user, so a request carrying another
  * user's course id changes nothing and is rejected. Items are written with one
- * bulk `unnest` insert instead of one round trip per item.
+ * bulk `unnest` insert instead of one round trip per item, numbered in list order.
  */
 export async function saveCourseAction(input: Course): Promise<void> {
   const userId = await requireUserId();
@@ -99,31 +112,40 @@ export async function saveCourseAction(input: Course): Promise<void> {
   const { items } = course;
 
   const [upserted] = await sql.transaction([
-    sql`INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent)
+    sql`INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent,
+                             pass_fail, grading)
         VALUES (${course.id}, ${userId}, ${course.title}, ${course.code},
-                ${course.creditHours}, ${course.status}, ${course.finalPercent})
+                ${course.creditHours}, ${course.status}, ${course.finalPercent},
+                ${course.passFail}, ${JSON.stringify(course.grading)}::jsonb)
         ON CONFLICT (id) DO UPDATE
         SET title = EXCLUDED.title,
             code = EXCLUDED.code,
             credit_hours = EXCLUDED.credit_hours,
             status = EXCLUDED.status,
-            final_percent = EXCLUDED.final_percent
+            final_percent = EXCLUDED.final_percent,
+            pass_fail = EXCLUDED.pass_fail,
+            grading = EXCLUDED.grading
         WHERE courses.user_id = EXCLUDED.user_id
         RETURNING id`,
     sql`DELETE FROM grade_items g
         USING courses c
         WHERE g.course_id = ${course.id} AND c.id = g.course_id AND c.user_id = ${userId}`,
-    sql`INSERT INTO grade_items (id, course_id, kind, name, score, weight)
-        SELECT t.id, c.id, t.kind, t.name, t.score, t.weight
+    sql`INSERT INTO grade_items (id, course_id, kind, name, score, weight,
+                                 category_id, possible, due_date, position)
+        SELECT t.id, c.id, t.kind, t.name, t.score, t.weight,
+               t.category_id, t.possible, t.due_date, (t.ord - 1)::int
         FROM courses c,
              unnest(${items.map((i) => i.id)}::uuid[],
                     ${items.map((i) => i.kind)}::text[],
                     ${items.map((i) => i.name)}::text[],
                     ${items.map((i) => i.score)}::real[],
-                    ${items.map((i) => i.weight)}::real[])
-               WITH ORDINALITY AS t(id, kind, name, score, weight, ord)
-        WHERE c.id = ${course.id} AND c.user_id = ${userId}
-        ORDER BY t.ord`,
+                    ${items.map((i) => i.weight)}::real[],
+                    ${items.map((i) => i.categoryId)}::uuid[],
+                    ${items.map((i) => i.possible)}::real[],
+                    ${items.map((i) => i.dueDate)}::date[])
+               WITH ORDINALITY AS t(id, kind, name, score, weight,
+                                    category_id, possible, due_date, ord)
+        WHERE c.id = ${course.id} AND c.user_id = ${userId}`,
   ]);
 
   // The upsert's WHERE clause skips rows owned by someone else, so nothing comes back.
