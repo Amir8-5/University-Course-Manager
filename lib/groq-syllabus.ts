@@ -15,7 +15,7 @@ const OBSOLETE_GROQ_MODELS = new Set([
   "llama-3.1-70b-versatile",
 ]);
 
-function getGroqModel(): string {
+export function getGroqModel(): string {
   const configured = process.env.GROQ_MODEL?.trim();
   if (!configured || OBSOLETE_GROQ_MODELS.has(configured)) {
     return DEFAULT_GROQ_MODEL;
