@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useCoursesStore } from "@/lib/store";
 
 export function SaveIndicator() {
@@ -14,8 +15,9 @@ export function SaveIndicator() {
         type="button"
         onClick={retry}
         role="alert"
-        className="border-[3px] border-foreground bg-primary px-2 py-1 text-xs font-black uppercase text-primary-foreground hover:bg-accent hover:text-accent-foreground"
+        className="win-btn win-btn-danger py-1 px-2.5 text-xs"
       >
+        <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
         Save failed · Retry
       </button>
     );
@@ -24,9 +26,19 @@ export function SaveIndicator() {
   return (
     <span
       aria-live="polite"
-      className="text-xs font-black uppercase tracking-wider text-muted-foreground tabular-nums"
+      className="win-status-pane font-mono text-xs font-bold uppercase tracking-wide text-foreground tabular-nums"
     >
-      {saveStatus === "saving" ? "Saving…" : "Saved ✓"}
+      {saveStatus === "saving" ? (
+        <>
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
+          Saving…
+        </>
+      ) : (
+        <>
+          <CheckCircle2 className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+          Saved
+        </>
+      )}
     </span>
   );
 }

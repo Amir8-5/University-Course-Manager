@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { THEME_STORAGE_KEY, type ThemePreference } from "@/lib/constants";
 
 const THEME_EVENT = "course-manager-theme-change";
@@ -34,6 +35,12 @@ function subscribe(onChange: () => void) {
   };
 }
 
+const OPTIONS = [
+  { value: "system", label: "System", Icon: Monitor },
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+] as const;
+
 export function ThemeToggle() {
   const pref = useSyncExternalStore<ThemePreference>(
     subscribe,
@@ -58,30 +65,30 @@ export function ThemeToggle() {
 
   return (
     <div
-      className="inline-flex rounded-lg border border-border bg-card p-0.5 text-sm"
+      className="win-status-pane p-0.5 gap-0.5"
       role="group"
-      aria-label="Theme"
+      aria-label="Color theme"
     >
-      {(
-        [
-          ["system", "System"],
-          ["light", "Light"],
-          ["dark", "Dark"],
-        ] as const
-      ).map(([value, label]) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => setPreference(value)}
-          className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-            pref === value
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
+      {OPTIONS.map(({ value, label, Icon }) => {
+        const active = pref === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setPreference(value)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide transition-colors cursor-pointer ${
+              active
+                ? "bg-primary text-primary-foreground border border-[var(--win-dark)] shadow-[inset_1px_1px_0_0_rgba(255,255,255,0.3)]"
+                : "text-foreground hover:bg-accent hover:text-accent-foreground border border-transparent"
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">{label}</span>
+            <span className="sr-only sm:hidden">{label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

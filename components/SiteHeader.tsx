@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Monitor, LogIn } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { SaveIndicator } from "./SaveIndicator";
 import { auth } from "@clerk/nextjs/server";
@@ -6,58 +7,45 @@ import { UserButton, SignInButton } from "@clerk/nextjs";
 
 const clerkAppearance = {
   variables: {
-    colorPrimary: "#ff4747",
-    colorBackground: "#ffffff",
-    colorText: "#111111",
-    colorTextSecondary: "#333333",
-    colorInputBackground: "#ffffff",
-    colorInputText: "#111111",
     borderRadius: "0px",
-    fontFamily: "Arial, Helvetica, sans-serif",
-    fontWeight: { bold: 900, normal: 800, medium: 800 },
   },
   elements: {
-    card: "border-[3px] border-foreground shadow-[8px_8px_0px_0px_var(--foreground)] rounded-none",
-    formButtonPrimary:
-      "border-[3px] border-foreground bg-primary text-primary-foreground font-black uppercase rounded-none shadow-[4px_4px_0px_0px_var(--foreground)] hover:bg-accent hover:text-foreground hover:shadow-[6px_6px_0px_0px_var(--foreground)] transition-all",
-    footerActionLink: "text-primary font-black uppercase hover:underline",
-    socialButtonsBlockButton:
-      "border-[3px] border-foreground font-black uppercase rounded-none shadow-[4px_4px_0px_0px_var(--foreground)] hover:bg-accent transition-all",
-    dividerLine: "border-foreground border-[1px]",
-    input:
-      "border-[3px] border-foreground rounded-none font-bold shadow-none focus:border-primary focus:shadow-[4px_4px_0px_0px_var(--primary)]",
-    avatarBox: "border-[3px] border-foreground shadow-[3px_3px_0px_0px_var(--foreground)] rounded-none",
-    userButtonPopoverCard:
-      "border-[3px] border-foreground shadow-[8px_8px_0px_0px_var(--foreground)] rounded-none",
-    userButtonPopoverActions: "border-t-[3px] border-foreground pt-2",
-    userButtonPopoverActionButton:
-      "font-black uppercase hover:bg-accent rounded-none",
-    userButtonPopoverActionButtonText: "font-black uppercase",
-    userPreviewMainIdentifier: "font-black uppercase",
-    userPreviewSecondaryIdentifier: "font-bold text-muted-foreground",
-    badge: "bg-primary text-primary-foreground font-black uppercase rounded-none border-[2px] border-foreground",
+    card: "rounded-none",
+    formButtonPrimary: "rounded-none",
+    footerActionLink: "font-extrabold uppercase hover:underline",
+    socialButtonsBlockButton: "rounded-none",
+    input: "rounded-none",
+    avatarBox: "rounded-none",
+    userButtonPopoverCard: "rounded-none",
+    userButtonPopoverActionButton: "rounded-none",
+    badge: "rounded-none",
   },
 };
 
 export async function SiteHeader() {
   const { userId } = await auth();
   return (
-    <header className="border-b-[3px] border-foreground bg-background/90 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-40 border-b-2 border-[var(--win-dark)] bg-[var(--win-face)] shadow-[inset_0_2px_0_0_var(--win-highlight),inset_0_-2px_0_0_var(--win-shadow),0_3px_0_0_var(--win-drop)]">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
         <Link
           href="/"
-          className="text-xl font-black uppercase tracking-tight text-foreground hover:text-primary transition-colors"
+          className="win-btn win-btn-accent px-3 py-1.5 text-sm sm:text-base font-black tracking-tight"
         >
-          Course Manager
+          <Monitor className="h-4 w-4 shrink-0 stroke-[2.5]" aria-hidden="true" />
+          <span>Course Manager</span>
         </Link>
-        <div className="flex items-center gap-3">
+
+        <div className="flex flex-wrap items-center gap-2.5">
           {userId ? <SaveIndicator /> : null}
           <ThemeToggle />
           {userId ? (
-            <UserButton appearance={clerkAppearance} />
+            <div className="win-status-pane py-0.5 px-1.5">
+              <UserButton appearance={clerkAppearance} />
+            </div>
           ) : (
             <SignInButton mode="modal">
-              <button className="border-[3px] border-foreground bg-primary px-4 py-1.5 text-sm font-black uppercase text-primary-foreground shadow-[4px_4px_0px_0px_var(--foreground)] transition-all hover:bg-accent hover:text-foreground hover:shadow-[6px_6px_0px_0px_var(--foreground)] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none">
+              <button type="button" className="win-btn win-btn-primary">
+                <LogIn className="h-4 w-4" aria-hidden="true" />
                 Sign In
               </button>
             </SignInButton>
