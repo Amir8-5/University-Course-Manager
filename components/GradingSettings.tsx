@@ -111,8 +111,9 @@ export function GradingSettings({ course, result }: { course: Course; result: Co
 
       <h3 className="mt-6 text-lg font-black uppercase text-foreground">Alternative weightings</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        If the syllabus says the better of several weightings counts, add each alternative here. Your grade
-        uses whichever is highest, including the weights listed above.
+        If the syllabus says the better of several weightings counts, add each alternative here. Once
+        everything is graded, your grade uses whichever is highest, including the weights listed above.
+        Until then, the current grade uses the weights listed above.
         {g.schemes.length > 0 ? (
           <>
             {" "}In use now: <span className="font-bold text-foreground">{result.scheme.name}</span>.

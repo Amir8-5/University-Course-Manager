@@ -9,8 +9,8 @@ import { gradeCourseModel } from "./grading/course";
 import { termSummary } from "./grading/term";
 
 /**
- * Grade on the work graded so far: categories, drops, best scheme, bonus and
- * final-exam cap included. Null until something is graded.
+ * Grade on the work graded so far: categories, drops, the scheme in use, bonus
+ * and final-exam cap included. Null until something is graded.
  */
 export function currentGradePercent(course: Pick<Course, "grading" | "items">): number | null {
   return gradeCourseModel(course).grade;

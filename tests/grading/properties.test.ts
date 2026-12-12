@@ -81,6 +81,25 @@ describe("grading engine properties", () => {
     );
   });
 
+  it("alternative schemes change nothing until everything is graded, then the best one counts", () => {
+    fc.assert(
+      fc.property(courseArb, (course) => {
+        const schemes = course.schemes ?? [];
+        fc.pre(schemes.length === 2);
+        const r = gradeCourse(course);
+        const only = (i: number) => gradeCourse({ ...course, schemes: [schemes[i]] });
+        if (!r.fullyGraded) {
+          const first = only(0);
+          if (first.grade === null) expect(r.grade).toBeNull();
+          else expect(r.grade).toBeCloseTo(first.grade, 9);
+          expect(r.failsCourse).toBe(first.failsCourse);
+        } else {
+          expect(r.grade).toBeCloseTo(Math.max(only(0).grade!, only(1).grade!), 9);
+        }
+      }),
+    );
+  });
+
   it("doesn't depend on the order assessments are listed in, apart from ties", () => {
     fc.assert(
       fc.property(courseArb, (course) => {

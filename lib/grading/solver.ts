@@ -1,5 +1,5 @@
 import type { GradeRow } from "../gpa-scales";
-import { assessmentPercent, gradeCourse } from "./engine";
+import { assessmentPercent, gradeCourse, isFullyGraded, withPlaceholders } from "./engine";
 import type { Assessment, CourseResult, GradingCourse } from "./types";
 
 export type Needed =
@@ -15,23 +15,6 @@ export type Needed =
 /** Float slack when comparing a projected grade with its target. */
 const EPSILON = 1e-9;
 const ITERATIONS = 60;
-
-/**
- * Adds placeholder rows for items expected but not listed yet, and a single
- * row for any weighted category with no items, so every remaining share of
- * the grade can be projected.
- */
-export function withPlaceholders(course: GradingCourse): GradingCourse {
-  const extra: Assessment[] = [];
-  for (const c of course.categories) {
-    const listed = course.assessments.filter((a) => a.categoryId === c.id).length;
-    const expected = c.expectedCount ?? (listed === 0 ? 1 : 0);
-    for (let i = listed; i < expected; i++) {
-      extra.push({ id: `${c.id}:placeholder:${i}`, categoryId: c.id, name: `${c.name} ${i + 1}`, earned: null });
-    }
-  }
-  return extra.length ? { ...course, assessments: [...course.assessments, ...extra] } : course;
-}
 
 /** Grade used against targets: a failed course counts as 0. */
 function effectiveGrade(r: CourseResult): number {
@@ -81,7 +64,7 @@ function hasUngraded(course: GradingCourse, which: (a: Assessment) => boolean): 
 
 /** Average needed on all remaining work to finish at `target` percent. */
 export function neededOnRemaining(course: GradingCourse, target: number): Needed {
-  if (!hasUngraded(course, () => true)) {
+  if (isFullyGraded(course)) {
     return { status: "nothing_remaining", score: null, met: effectiveGrade(gradeCourse(course)) >= target - EPSILON };
   }
   return solve((s) => effectiveGrade(project(course, () => s)), target);
@@ -104,6 +87,36 @@ export function neededOnFinal(course: GradingCourse, target: number, assumption?
 /** Highest grade still possible: 100% on everything remaining. */
 export function maxPossibleGrade(course: GradingCourse): number {
   return effectiveGrade(project(course, () => 100));
+}
+
+export type SchemeAhead = {
+  name: string;
+  /** Final grade under this scheme if everything left scores the current grade. */
+  grade: number;
+  /** The same projection under the scheme the current grade uses. */
+  inUseGrade: number;
+};
+
+/**
+ * The alternative scheme set to count at the end, if everything left scored
+ * the current grade, when that isn't the scheme the current grade uses. Null
+ * with a single scheme, before anything is graded, or once everything is.
+ */
+export function schemeAhead(course: GradingCourse): SchemeAhead | null {
+  const schemes = course.schemes ?? [];
+  const now = gradeCourse(course);
+  if (schemes.length < 2 || now.fullyGraded || now.grade === null) return null;
+
+  const current = now.grade;
+  const at = (id: string) =>
+    effectiveGrade(project({ ...course, schemes: schemes.filter((s) => s.id === id) }, () => current));
+  const inUseGrade = at(now.scheme.schemeId);
+  let ahead: SchemeAhead | null = null;
+  for (const s of schemes) {
+    const grade = at(s.id);
+    if (grade > (ahead?.grade ?? inUseGrade) + EPSILON) ahead = { name: s.name, grade, inUseGrade };
+  }
+  return ahead;
 }
 
 export type LetterTarget = {

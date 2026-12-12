@@ -72,6 +72,32 @@ describe("matches Grade_Tracker_Fall_2026.xlsx", () => {
   });
 });
 
+describe("alternative schemes", () => {
+  it("CSC369 before the final: the first scheme gives the current grade", () => {
+    const r = gradeCourse(withScores(CSC369, "final", [null]));
+
+    // Scheme 3 leaves 41% for the final, so on graded work alone it looks best (85.59%),
+    // but the best scheme only counts for the finished course.
+    expect(r.schemes.map((s) => s.grade)).toEqual([
+      expect.closeTo(83.6461538, PRECISION), // (35 + 30 × 64.5667%) / 65
+      expect.closeTo(84.5693548, PRECISION), // (35 + 27 × 64.5667%) / 62
+      expect.closeTo(85.5864407, PRECISION),
+    ]);
+    expect(r.fullyGraded).toBe(false);
+    expect(r.scheme.schemeId).toBe("s1");
+    expect(r.grade).toBeCloseTo(83.6461538, PRECISION);
+    expect(r.weightRemaining).toBeCloseTo(35, PRECISION);
+    expect(r.finalExam).toEqual({ status: "not_entered", average: null, weightRemaining: 35 });
+  });
+
+  it("an expected item that isn't listed yet keeps the course from counting as fully graded", () => {
+    const course = { ...CSC369, categories: CSC369.categories.map((c) => (c.id === "assignments" ? { ...c, expectedCount: 3 } : c)) };
+    const r = gradeCourse(course);
+    expect(r.fullyGraded).toBe(false);
+    expect(r.scheme.schemeId).toBe("s1");
+  });
+});
+
 describe("final exam rules", () => {
   it("caps the course grade when the final is below the minimum", () => {
     const r = gradeCourse(withScores(CSC311, "final", [35]));

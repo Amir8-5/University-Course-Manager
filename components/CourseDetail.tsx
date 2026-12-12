@@ -9,7 +9,7 @@ import {
   percentToGpaPoints,
   percentToLetterGrade,
 } from "@/lib/grades";
-import { gradeCourseModel, isStandalone } from "@/lib/grading/course";
+import { gradeCourseModel, isStandalone, schemeAheadModel } from "@/lib/grading/course";
 import { GradeItemRow } from "./GradeItemRow";
 import { CategorySection } from "./CategorySection";
 import { GradingSettings } from "./GradingSettings";
@@ -51,6 +51,7 @@ export function CourseDetail({ courseId }: Props) {
   const displayPercent = getCourseGradePercent(course);
   const result = gradeCourseModel(course);
   const avg = course.status === "in_progress" ? result.grade : displayPercent;
+  const ahead = course.status === "in_progress" ? schemeAheadModel(course) : null;
   const standaloneItems = course.items.filter((i) => isStandalone(i, course.grading));
   const categoryResults = new Map(result.scheme.categories.map((r) => [r.categoryId, r]));
   const categoryNames = new Map(course.grading.categories.map((c) => [c.id, c.name]));
@@ -339,6 +340,14 @@ export function CourseDetail({ courseId }: Props) {
               Based on graded work only: {result.weightGraded.toFixed(2)}% of the course so far,{" "}
               {Math.max(0, result.weightRemaining).toFixed(2)}% still to come.
             </p>
+            {ahead ? (
+              <p className="mt-1 text-muted-foreground">
+                Keep this average on what&apos;s left and{" "}
+                <span className="font-bold text-foreground">{ahead.name}</span> will count instead:{" "}
+                <span className="tabular-nums">{ahead.grade.toFixed(2)}%</span> rather than{" "}
+                <span className="tabular-nums">{ahead.inUseGrade.toFixed(2)}%</span>.
+              </p>
+            ) : null}
             {course.items.length > 0 && Math.abs(weightTotal - 100) > 0.01 ? (
               <p className="mt-1 font-bold text-destructive">
                 Weights add up to {weightTotal.toFixed(2)}%, not 100%.

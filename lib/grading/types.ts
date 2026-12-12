@@ -54,7 +54,10 @@ export type FinalExamRule = {
 export type GradingCourse = {
   categories: Category[];
   assessments: Assessment[];
-  /** Alternative weightings; the course uses whichever gives the highest grade. */
+  /**
+   * Alternative weightings. Once everything is graded the course uses whichever
+   * gives the highest grade; until then the first one gives the current grade.
+   */
   schemes?: GradingScheme[];
   /** The final exam (or final deliverable) category. */
   finalCategoryId?: string | null;
@@ -97,9 +100,11 @@ export type CourseResult = {
   /** Current grade on graded work, after bonus and the final-exam rule. */
   grade: number | null;
   gradeBeforeRules: number | null;
-  /** The scheme in use (the best one right now). */
+  /** The scheme in use: the first until everything is graded, then the best. */
   scheme: SchemeResult;
   schemes: SchemeResult[];
+  /** Every listed and expected item has a score. */
+  fullyGraded: boolean;
   weightGraded: number;
   weightRemaining: number;
   /** Course percentage points earned so far, including bonus. */
