@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Course } from "@/lib/types";
+import { makeCourse, makeItem } from "./fixtures";
 
 type Query = { text: string; values: unknown[] };
 
@@ -25,19 +26,18 @@ vi.mock("@neondatabase/serverless", () => ({ neon: () => sql }));
 import { deleteCourseAction, saveCourseAction } from "@/app/actions/db";
 
 function course(overrides: Partial<Course> = {}): Course {
-  return {
-    id: crypto.randomUUID(),
+  return makeCourse({
     title: "CSC369",
     code: "CSC369H1",
     creditHours: 0.5,
     status: "in_progress",
     finalPercent: null,
     items: [
-      { id: crypto.randomUUID(), kind: "test", name: "Midterm 1", score: 65.8, weight: 15 },
-      { id: crypto.randomUUID(), kind: "test", name: "Final", score: null, weight: 35 },
+      makeItem({ kind: "test", name: "Midterm 1", score: 65.8, weight: 15 }),
+      makeItem({ kind: "test", name: "Final", score: null, weight: 35 }),
     ],
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {
@@ -56,7 +56,7 @@ describe("saveCourseAction", () => {
 
   it.each([
     ["a non-UUID id", { id: "1; DROP TABLE courses" }],
-    ["a weight over 100%", { items: [{ id: crypto.randomUUID(), kind: "test", name: "x", score: 1, weight: 150 }] }],
+    ["a weight over 100%", { items: [makeItem({ kind: "test", name: "x", score: 1, weight: 150 })] }],
     ["an unknown status", { status: "archived" }],
     ["a title longer than the column", { title: "x".repeat(256) }],
   ] as const)("rejects %s", async (_label, overrides) => {

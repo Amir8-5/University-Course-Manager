@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCoursesStore } from "@/lib/store";
 import { useGpaScaleStore } from "@/lib/gpa-store";
 import {
-  courseAveragePercent,
+  currentGradePercent,
   getCourseGradePercent,
   percentToGpaPoints,
   percentToLetterGrade,
@@ -46,7 +46,7 @@ export function CourseDetail({ courseId }: Props) {
 
   const displayPercent = getCourseGradePercent(course);
   const avg =
-    course.status === "in_progress" ? courseAveragePercent(course.items) : displayPercent;
+    course.status === "in_progress" ? currentGradePercent(course) : displayPercent;
   const gradedItems = course.items.filter(
     (i) => i.score !== null && !Number.isNaN(i.score) && i.weight > 0,
   );
