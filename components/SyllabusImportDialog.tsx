@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { SyllabusParseItem } from "@/lib/syllabus-api";
-import type { GradeItemKind } from "@/lib/types";
+import type { SyllabusParseResponse } from "@/lib/syllabus-api";
+import { toCourseImport, type CourseImport } from "@/lib/syllabus/to-course";
 import { useCoursesStore } from "@/lib/store";
 import { fetchWithCompression } from "@/lib/http";
 import { Lock } from "lucide-react";
 import dynamic from "next/dynamic";
+import { SyllabusImportPreview } from "./SyllabusImportPreview";
 
 const PdfPageSelector = dynamic(() => import("./PdfPageSelector").then((m) => m.PdfPageSelector), { ssr: false });
 
@@ -15,22 +16,17 @@ type Props = {
   existingItemCount: number;
 };
 
-const KIND_LABEL: Record<GradeItemKind, string> = {
-  assignment: "Assignment",
-  test: "Test",
-  other: "Other",
-};
-
 export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
-  const importGradeItems = useCoursesStore((s) => s.importGradeItems);
+  const importSyllabus = useCoursesStore((s) => s.importSyllabus);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"file" | "text">("text");
   const [pastedText, setPastedText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<SyllabusParseItem[] | null>(null);
-  const [warnings, setWarnings] = useState<string[] | undefined>(undefined);
+  const [preview, setPreview] = useState<CourseImport | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const [mode, setMode] = useState<"append" | "replace">("append");
   const [maxPages, setMaxPages] = useState<number>(10);
   const [pdfMode, setPdfMode] = useState<"crop" | "select">("crop");
@@ -41,7 +37,8 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     setFile(null);
     setError(null);
     setPreview(null);
-    setWarnings(undefined);
+    setTruncated(false);
+    setApplyError(null);
     setMode("append");
     setTab("text");
     setPdfMode("crop");
@@ -73,7 +70,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
 
     setError(null);
     setPreview(null);
-    setWarnings(undefined);
+    setApplyError(null);
     setLoading(true);
     try {
       const form = new FormData();
@@ -142,11 +139,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
         headers,
         body: form,
       });
-      const data = (await res.json()) as {
-        items?: SyllabusParseItem[];
-        warnings?: string[];
-        error?: string;
-      };
+      const data = (await res.json()) as Partial<SyllabusParseResponse> & { error?: string };
 
       if (!res.ok) {
         setError(data.error ?? "Request failed.");
@@ -154,14 +147,14 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
         return;
       }
 
-      if (!data.items) {
+      if (!data.extraction) {
         setError("Unexpected response.");
         setLoading(false);
         return;
       }
 
-      setPreview(data.items);
-      setWarnings(data.warnings);
+      setPreview(toCourseImport(data.extraction));
+      setTruncated(data.truncated ?? false);
       
       // Update local history for UX
       const currentHistory = JSON.parse(localStorage.getItem("parse-history") || "[]");
@@ -178,26 +171,24 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     }
   };
 
+  const nothingFound = preview !== null && preview.items.length === 0 && preview.categories.length === 0;
+
   const apply = () => {
-    if (!preview?.length) return;
+    if (!preview || nothingFound) return;
     if (
       mode === "replace" &&
       existingItemCount > 0 &&
       !window.confirm(
-        `Replace all ${existingItemCount} existing row(s) with ${preview.length} imported row(s)?`,
+        `Replace the course's ${existingItemCount} item(s), and its categories and grading rules, with the syllabus's?`,
       )
     ) {
       return;
     }
-    importGradeItems(
-      courseId,
-      preview.map((i) => ({
-        name: i.name,
-        kind: i.kind,
-        weight: i.weightPercent,
-      })),
-      mode,
-    );
+    const problem = importSyllabus(courseId, preview, mode);
+    if (problem) {
+      setApplyError(problem);
+      return;
+    }
     close();
   };
 
@@ -382,45 +373,16 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
               </button>
             </div>
 
-            {preview !== null && preview.length === 0 ? (
+            {nothingFound ? (
               <p className="mt-4 text-sm text-muted-foreground">
                 No graded items were extracted. Try a clearer grading section, another format, or
                 paste more text.
               </p>
             ) : null}
 
-            {preview && preview.length > 0 ? (
+            {preview && !nothingFound ? (
               <div className="mt-6 border-t border-border pt-4">
-                <h3 className="text-sm font-semibold text-foreground">Preview</h3>
-                {warnings?.length ? (
-                  <ul className="mt-2 list-inside list-disc text-sm text-amber-700 dark:text-amber-400">
-                    {warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="mt-3 overflow-x-auto rounded-md border border-border">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
-                        <th className="px-3 py-2 font-medium">Name</th>
-                        <th className="px-3 py-2 font-medium">Type</th>
-                        <th className="px-3 py-2 font-medium">Weight (%)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.map((row, idx) => (
-                        <tr key={`${row.name}-${idx}`} className="border-b border-border last:border-0">
-                          <td className="px-3 py-2 text-foreground">{row.name}</td>
-                          <td className="px-3 py-2 text-foreground">{KIND_LABEL[row.kind]}</td>
-                          <td className="px-3 py-2 tabular-nums text-foreground">
-                            {row.weightPercent.toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <SyllabusImportPreview preview={preview} truncated={truncated} />
 
                 <fieldset className="mt-4 space-y-2">
                   <legend className="text-sm font-medium text-foreground">Import mode</legend>
@@ -431,7 +393,9 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
                       checked={mode === "append"}
                       onChange={() => setMode("append")}
                     />
-                    <span className="text-sm">Append to existing rows</span>
+                    <span className="text-sm">
+                      Add to the current grading (it keeps its own final-exam rule and weightings, if set)
+                    </span>
                   </label>
                   <label className="flex cursor-pointer items-center gap-2">
                     <input
@@ -440,9 +404,15 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
                       checked={mode === "replace"}
                       onChange={() => setMode("replace")}
                     />
-                    <span className="text-sm">Replace all existing rows</span>
+                    <span className="text-sm">Replace the current grading</span>
                   </label>
                 </fieldset>
+
+                {applyError ? (
+                  <p className="mt-3 text-sm text-destructive" role="alert">
+                    {applyError}
+                  </p>
+                ) : null}
 
                 <button
                   type="button"
