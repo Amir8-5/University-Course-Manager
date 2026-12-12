@@ -37,6 +37,9 @@ export default function RootLayout({
       </head>
       <ClerkProvider>
         <body className="min-h-full flex flex-col bg-background font-sans antialiased">
+          <a href="#main-content" className="skip-link">
+            Skip to main content
+          </a>
           <Providers>
             <SiteHeader />
             {children}
