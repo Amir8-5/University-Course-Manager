@@ -73,6 +73,9 @@ export function neededOnRemaining(course: GradingCourse, target: number): Needed
 /**
  * Score needed on the final to finish at `target`, assuming `assumption` percent
  * on the other remaining work (default: the current grade).
+ *
+ * Null if there's no ungraded final, or if no assumption is given and nothing is
+ * graded yet while other work remains: there's no current grade to assume.
  */
 export function neededOnFinal(course: GradingCourse, target: number, assumption?: number): Needed | null {
   const finalId = course.finalCategoryId;
@@ -80,7 +83,9 @@ export function neededOnFinal(course: GradingCourse, target: number, assumption?
   const isFinal = (a: Assessment) => a.categoryId === finalId;
   if (!hasUngraded(course, isFinal)) return null;
 
-  const others = assumption ?? gradeCourse(course).grade ?? 0;
+  const others = assumption ?? gradeCourse(course).grade;
+  // Projecting the other work at 0% would put every target out of reach.
+  if (others === null && hasUngraded(course, (a) => !isFinal(a))) return null;
   return solve((s) => effectiveGrade(project(course, (a) => (isFinal(a) ? s : others))), target);
 }
 

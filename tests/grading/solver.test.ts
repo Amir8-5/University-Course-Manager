@@ -9,6 +9,7 @@ import {
   schemeAhead,
 } from "@/lib/grading/solver";
 import { termSummary } from "@/lib/grading/term";
+import type { GradingCourse } from "@/lib/grading/types";
 import { CSC301, CSC311, CSC369, CSC384, PHL245, withScores } from "./workbook-courses";
 
 const PRECISION = 4;
@@ -61,6 +62,47 @@ describe("what do I need? (workbook 'What I Need' tab)", () => {
     expect(rows[0]).toMatchObject({ letter: "A+", minPercent: 90 });
     expect(rows[0].onRemaining.score).toBeCloseTo(98.58621034, PRECISION);
     expect(rows.map((r) => r.letter)).not.toContain("F");
+  });
+});
+
+describe("what do I need? before anything is graded", () => {
+  const ungraded = (c: GradingCourse): GradingCourse => ({
+    ...c,
+    assessments: c.assessments.map((a) => ({ ...a, earned: null })),
+  });
+
+  it.each([
+    ["CSC384", CSC384],
+    ["CSC301", CSC301],
+    ["CSC369", CSC369],
+  ])("%s: needs each letter's threshold on everything, and has no current grade to project the final from", (_, c) => {
+    const course = ungraded(c);
+    expect(gradeCourse(course).grade).toBeNull();
+
+    const rows = neededByLetter(course, DEFAULT_4_SCALE);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      // Not "unreachable": the other remaining work isn't assumed to score 0%.
+      expect(r.onFinal).toBeNull();
+      expect(r.onRemaining.status).toBe("reachable");
+      expect(r.onRemaining.score).toBeCloseTo(r.minPercent, PRECISION);
+    }
+  });
+
+  it("still projects from an explicit assumption", () => {
+    // 61% of the grade at 90%, then (90 - 54.9) / 0.39 on the 39% final.
+    expect(neededOnFinal(ungraded(CSC384), 90, 90)?.score).toBeCloseTo(90, PRECISION);
+    // At 80% elsewhere an A+ needs (90 - 48.8) / 0.39 = 105.6% on the final.
+    expect(neededOnFinal(ungraded(CSC384), 90, 80)).toEqual({ status: "unreachable", score: null });
+  });
+
+  it("answers for a final that's the only work left, since nothing else needs assuming", () => {
+    const course: GradingCourse = {
+      categories: [{ id: "final", name: "Final", weight: 100 }],
+      assessments: [{ id: "f", categoryId: "final", name: "Final", earned: null }],
+      finalCategoryId: "final",
+    };
+    expect(neededOnFinal(course, 70)?.score).toBeCloseTo(70, PRECISION);
   });
 });
 

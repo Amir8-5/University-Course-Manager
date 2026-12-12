@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:syllabus": "tsx --env-file-if-exists=.env.local evals/syllabus/run.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.0.8",
@@ -38,6 +39,7 @@
     "eslint-config-next": "16.2.1",
     "fast-check": "^4.11.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^3.2.7"
   }

@@ -11,6 +11,7 @@ import { saveCourseAction } from "@/app/actions/db";
 import { flushPendingSaves, useCoursesStore } from "@/lib/store";
 import { currentGradePercent } from "@/lib/grades";
 import { CourseSchema } from "@/lib/validation";
+import { toCourseImport } from "@/lib/syllabus/to-course";
 
 const save = vi.mocked(saveCourseAction);
 
@@ -173,6 +174,48 @@ describe("grading rules", () => {
     useCoursesStore.setState({ courses: [c] });
     useCoursesStore.getState().updateCourseMeta(c.id, { passFail: true });
     expect(useCoursesStore.getState().courses[0].passFail).toBe(true);
+  });
+});
+
+describe("syllabus import", () => {
+  const state = () => useCoursesStore.getState();
+  const only = () => state().courses[0];
+  const imp = () =>
+    toCourseImport({
+      components: [
+        { name: "Quizzes", kind: "test", weight: 40, count: 5, dropLowest: 1, weightsByRank: null, items: [] },
+        { name: "Final exam", kind: "test", weight: 60, count: 1, dropLowest: 0, weightsByRank: null, items: [] },
+      ],
+      finalExam: { component: "Final exam", minimumPercent: 40, belowMinimum: "fail", capPercent: null },
+      alternativeWeightings: [],
+      notes: [],
+    });
+
+  it("replaces a course's grading with the syllabus's and saves it", () => {
+    const c = course();
+    useCoursesStore.setState({ courses: [c] });
+
+    expect(state().importSyllabus(c.id, imp(), "replace")).toBeNull();
+
+    expect(only().grading.categories.map((cat) => [cat.name, cat.dropLowest, cat.expectedCount])).toEqual([["Quizzes", 1, 5]]);
+    expect(only().items.map((i) => i.name)).toEqual(["Quiz 1", "Quiz 2", "Quiz 3", "Quiz 4", "Quiz 5", "Final exam"]);
+    expect(only().grading.finalExamRule).toEqual({ minPercent: 40, capPercent: null });
+    expect(CourseSchema.safeParse(only()).success).toBe(true);
+    vi.runAllTimers();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses completed courses and imports the server would reject, leaving the course alone", () => {
+    const done = course({ status: "completed", finalPercent: 80 });
+    useCoursesStore.setState({ courses: [done] });
+    expect(state().importSyllabus(done.id, imp(), "replace")).toBe("Only courses in progress can be edited.");
+
+    const full = course({ items: Array.from({ length: 497 }, () => makeItem({ name: "Lab" })) });
+    useCoursesStore.setState({ courses: [full] });
+    expect(state().importSyllabus(full.id, imp(), "append")).toMatch(/at most 500 items/);
+    expect(only()).toBe(full);
+    vi.runAllTimers();
+    expect(save).not.toHaveBeenCalled();
   });
 });
 

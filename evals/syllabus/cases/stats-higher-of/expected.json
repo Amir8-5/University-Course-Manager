@@ -1,0 +1,17 @@
+{
+  "title": "Stats course: final replaces the midterm when higher, best 8 of 10 labs, bonus marks",
+  "tags": ["alternative-weightings", "drops", "bonus"],
+  "aliases": { "Midterm test": ["Midterm"] },
+  "expected": {
+    "components": [
+      { "name": "Labs", "kind": "assignment", "weight": 25, "count": 10, "dropLowest": 2, "weightsByRank": null, "items": [] },
+      { "name": "Midterm test", "kind": "test", "weight": 25, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Midterm test", "dueDate": "2027-02-26" }] },
+      { "name": "Final exam", "kind": "test", "weight": 50, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final exam", "minimumPercent": null, "belowMinimum": null, "capPercent": null },
+    "alternativeWeightings": [
+      { "name": "Final replaces midterm", "weights": [{ "component": "Midterm test", "weight": 0 }, { "component": "Final exam", "weight": 75 }] }
+    ],
+    "notes": ["Up to 2% bonus for research study participation."]
+  }
+}

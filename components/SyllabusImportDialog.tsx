@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { SyllabusParseItem } from "@/lib/syllabus-api";
-import type { GradeItemKind } from "@/lib/types";
+import type { SyllabusParseResponse } from "@/lib/syllabus-api";
+import { toCourseImport, type CourseImport } from "@/lib/syllabus/to-course";
 import { useCoursesStore } from "@/lib/store";
 import { fetchWithCompression } from "@/lib/http";
 import { FileUp, Lock, Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { WinCloseButton, useEscapeKey } from "./WinChrome";
 import { WinNumberInput } from "./WinNumberInput";
+import { SyllabusImportPreview } from "./SyllabusImportPreview";
 
 const PdfPageSelector = dynamic(() => import("./PdfPageSelector").then((m) => m.PdfPageSelector), { ssr: false });
 
@@ -17,22 +18,17 @@ type Props = {
   existingItemCount: number;
 };
 
-const KIND_LABEL: Record<GradeItemKind, string> = {
-  assignment: "Assignment",
-  test: "Test",
-  other: "Other",
-};
-
 export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
-  const importGradeItems = useCoursesStore((s) => s.importGradeItems);
+  const importSyllabus = useCoursesStore((s) => s.importSyllabus);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"file" | "text">("text");
   const [pastedText, setPastedText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<SyllabusParseItem[] | null>(null);
-  const [warnings, setWarnings] = useState<string[] | undefined>(undefined);
+  const [preview, setPreview] = useState<CourseImport | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const [mode, setMode] = useState<"append" | "replace">("append");
   const [maxPages, setMaxPages] = useState<number>(10);
   const [pdfMode, setPdfMode] = useState<"crop" | "select">("crop");
@@ -43,7 +39,8 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     setFile(null);
     setError(null);
     setPreview(null);
-    setWarnings(undefined);
+    setTruncated(false);
+    setApplyError(null);
     setMode("append");
     setTab("text");
     setPdfMode("crop");
@@ -77,7 +74,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
 
     setError(null);
     setPreview(null);
-    setWarnings(undefined);
+    setApplyError(null);
     setLoading(true);
     try {
       const form = new FormData();
@@ -146,11 +143,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
         headers,
         body: form,
       });
-      const data = (await res.json()) as {
-        items?: SyllabusParseItem[];
-        warnings?: string[];
-        error?: string;
-      };
+      const data = (await res.json()) as Partial<SyllabusParseResponse> & { error?: string };
 
       if (!res.ok) {
         setError(data.error ?? "Request failed.");
@@ -158,14 +151,14 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
         return;
       }
 
-      if (!data.items) {
+      if (!data.extraction) {
         setError("Unexpected response.");
         setLoading(false);
         return;
       }
 
-      setPreview(data.items);
-      setWarnings(data.warnings);
+      setPreview(toCourseImport(data.extraction));
+      setTruncated(data.truncated ?? false);
 
       // Update local history for UX
       const currentHistory = JSON.parse(localStorage.getItem("parse-history") || "[]");
@@ -182,26 +175,24 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     }
   };
 
+  const nothingFound = preview !== null && preview.items.length === 0 && preview.categories.length === 0;
+
   const apply = () => {
-    if (!preview?.length) return;
+    if (!preview || nothingFound) return;
     if (
       mode === "replace" &&
       existingItemCount > 0 &&
       !window.confirm(
-        `Replace all ${existingItemCount} existing row(s) with ${preview.length} imported row(s)?`,
+        `Replace the course's ${existingItemCount} item(s), and its categories and grading rules, with the syllabus's?`,
       )
     ) {
       return;
     }
-    importGradeItems(
-      courseId,
-      preview.map((i) => ({
-        name: i.name,
-        kind: i.kind,
-        weight: i.weightPercent,
-      })),
-      mode,
-    );
+    const problem = importSyllabus(courseId, preview, mode);
+    if (problem) {
+      setApplyError(problem);
+      return;
+    }
     close();
   };
 
@@ -399,47 +390,16 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
                 </button>
               </div>
 
-              {preview !== null && preview.length === 0 ? (
+              {nothingFound ? (
                 <p className="win-well p-4 text-sm text-muted-foreground">
                   No graded items were extracted. Try a clearer grading section, another format, or
                   paste more text.
                 </p>
               ) : null}
 
-              {preview && preview.length > 0 ? (
+              {preview && !nothingFound ? (
                 <div className="border-t-2 border-[var(--win-dark)] pt-4 space-y-4">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-foreground">
-                    Preview ({preview.length} items)
-                  </h3>
-                  {warnings?.length ? (
-                    <ul className="win-pill-warn list-inside list-disc p-3 text-sm font-semibold">
-                      {warnings.map((w) => (
-                        <li key={w}>{w}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  <div className="win-well overflow-x-auto">
-                    <table className="win-table w-full border-collapse text-sm">
-                      <thead>
-                        <tr className="border-b-2 border-[var(--win-dark)] bg-[var(--win-face-alt)] text-left text-xs font-black uppercase text-foreground">
-                          <th className="px-3 py-2">Name</th>
-                          <th className="px-3 py-2">Type</th>
-                          <th className="px-3 py-2">Weight (%)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {preview.map((row, idx) => (
-                          <tr key={`${row.name}-${idx}`} className="border-b border-[var(--win-shadow)] last:border-0">
-                            <td className="px-3 py-2 font-bold text-foreground">{row.name}</td>
-                            <td className="px-3 py-2 font-mono text-xs uppercase text-foreground">{KIND_LABEL[row.kind]}</td>
-                            <td className="px-3 py-2 font-mono font-bold tabular-nums text-foreground">
-                              {row.weightPercent.toFixed(2)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <SyllabusImportPreview preview={preview} truncated={truncated} />
 
                   <fieldset className="space-y-2">
                     <legend className="text-xs font-black uppercase tracking-wider text-foreground">
@@ -453,7 +413,9 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
                         onChange={() => setMode("append")}
                         className="win-radio"
                       />
-                      <span>Append to existing rows</span>
+                      <span>
+                        Add to the current grading (it keeps its own final-exam rule and weightings, if set)
+                      </span>
                     </label>
                     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
                       <input
@@ -463,9 +425,15 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
                         onChange={() => setMode("replace")}
                         className="win-radio"
                       />
-                      <span>Replace all existing rows</span>
+                      <span>Replace the current grading</span>
                     </label>
                   </fieldset>
+
+                  {applyError ? (
+                    <p className="win-pill-danger px-3 py-2 text-sm font-bold" role="alert">
+                      {applyError}
+                    </p>
+                  ) : null}
 
                   <button
                     type="button"
