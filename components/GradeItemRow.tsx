@@ -98,20 +98,27 @@ export function GradeItemRow({ courseId, item }: Props) {
           )}
       </td>
       <td className="py-4 pl-2 pr-4 align-middle text-right">
-        <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity focus-within:opacity-100">
+        {/* Hidden until hover on desktop; always shown on touch screens, where hover doesn't exist. */}
+        <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           <button
             type="button"
             onClick={() => setIsEditing(!isEditing)}
             className="border-[3px] border-transparent p-2 text-foreground transition-all hover:-translate-y-1 hover:-translate-x-1 hover:border-foreground hover:bg-accent hover:shadow-[4px_4px_0_0_var(--foreground)]"
             title={isEditing ? "Save changes" : "Edit item"}
+            aria-label={isEditing ? "Done editing" : `Edit ${item.name || "item"}`}
           >
             {isEditing ? <Check className="h-4 w-4 text-foreground font-black" /> : <Pencil className="h-4 w-4" />}
           </button>
           <button
             type="button"
-            onClick={() => removeGradeItem(courseId, item.id)}
+            onClick={() => {
+              const hasData = item.name.trim() !== "" || item.score !== null;
+              if (hasData && !window.confirm(`Delete ${item.name || "this item"}?`)) return;
+              removeGradeItem(courseId, item.id);
+            }}
             className="border-[3px] border-transparent p-2 text-foreground transition-all hover:-translate-y-1 hover:-translate-x-1 hover:border-foreground hover:bg-destructive hover:text-destructive-foreground hover:shadow-[4px_4px_0_0_var(--foreground)]"
             title="Remove item"
+            aria-label={`Delete ${item.name || "item"}`}
           >
             <Trash2 className="h-4 w-4" />
           </button>

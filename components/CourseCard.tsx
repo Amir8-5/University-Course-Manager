@@ -4,8 +4,7 @@ import { getCourseGradePercent, percentToLetterGrade } from "@/lib/grades";
 import { useGpaScaleStore } from "@/lib/gpa-store";
 import { Trash2 } from "lucide-react";
 import { useCoursesStore } from "@/lib/store";
-
-const COMPLETED_COLOR = "#9ca3af";
+import { COMPLETED_COLOR } from "@/lib/course-colors";
 
 export function CourseCard({
   course,
@@ -25,28 +24,32 @@ export function CourseCard({
   const dotColor =
     course.status === "completed" ? COMPLETED_COLOR : color ?? "#2563eb";
 
-  const handleDelete = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (window.confirm("Delete this course and all grades?")) {
+  const handleDelete = () => {
+    if (window.confirm(`Delete ${course.title} and all its grades?`)) {
       removeCourse(course.id);
     }
   };
 
+  // The link's ::after covers the whole card, so the card stays clickable
+  // without nesting the delete button inside the link.
   return (
-    <Link
-      href={`/course/${course.id}`}
-      className="group flex min-h-[9rem] flex-col justify-between border-[3px] border-border bg-card p-6 text-card-foreground shadow-[4px_4px_0px_0px_var(--foreground)] transition-all hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[8px_8px_0px_0px_var(--foreground)] hover:bg-accent"
-    >
+    <div className="group relative flex min-h-[9rem] flex-col justify-between border-[3px] border-border bg-card p-6 text-card-foreground shadow-[4px_4px_0px_0px_var(--foreground)] transition-all hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[8px_8px_0px_0px_var(--foreground)] hover:bg-accent focus-within:shadow-[8px_8px_0px_0px_var(--foreground)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2 pr-4">
-          {dotColor && (
-            <div
-              className="mt-1.5 h-3 w-3 shrink-0 rounded-full"
-              style={{ backgroundColor: dotColor }}
-            />
-          )}
+          <div
+            className="mt-1.5 h-3 w-3 shrink-0 rounded-full"
+            style={{ backgroundColor: dotColor }}
+            aria-hidden="true"
+          />
           <div>
-            <h2 className="font-semibold text-foreground">{course.title}</h2>
+            <h2 className="font-semibold text-foreground">
+              <Link
+                href={`/course/${course.id}`}
+                className="outline-none after:absolute after:inset-0 after:content-['']"
+              >
+                {course.title}
+              </Link>
+            </h2>
             {/* Always render this line so cards without a code keep the same height */}
             <p className="text-sm text-muted-foreground min-h-[1.25rem]">
               {course.code || ""}
@@ -71,12 +74,12 @@ export function CourseCard({
         <button
           type="button"
           onClick={handleDelete}
-          className="-mb-2 -mr-2 hidden border-[3px] border-transparent p-2 font-black uppercase text-foreground transition-all hover:border-foreground hover:bg-destructive hover:text-destructive-foreground hover:shadow-[2px_2px_0px_0px_var(--foreground)] group-hover:block"
-          aria-label="Delete course"
+          className="relative z-10 -mb-2 -mr-2 border-[3px] border-transparent p-2 font-black uppercase text-foreground opacity-0 transition-all hover:border-foreground hover:bg-destructive hover:text-destructive-foreground hover:shadow-[2px_2px_0px_0px_var(--foreground)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          aria-label={`Delete ${course.title}`}
         >
           <Trash2 className="h-5 w-5" />
         </button>
       </div>
-    </Link>
+    </div>
   );
 }
