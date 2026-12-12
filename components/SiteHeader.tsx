@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ThemeToggle } from "./ThemeToggle";
+import { SaveIndicator } from "./SaveIndicator";
 import { auth } from "@clerk/nextjs/server";
 import { UserButton, SignInButton } from "@clerk/nextjs";
 
@@ -50,6 +51,7 @@ export async function SiteHeader() {
           Course Manager
         </Link>
         <div className="flex items-center gap-3">
+          {userId ? <SaveIndicator /> : null}
           <ThemeToggle />
           {userId ? (
             <UserButton appearance={clerkAppearance} />

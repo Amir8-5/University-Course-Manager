@@ -11,7 +11,7 @@ type GpaScaleState = GpaScaleConfig & {
   resetToDefaults: () => void;
 };
 
-function defaultsForScale(type: GpaScaleType): GradeRow[] {
+export function defaultsForScale(type: GpaScaleType): GradeRow[] {
   return type === "9.0"
     ? DEFAULT_9_SCALE.map((r) => ({ ...r }))
     : DEFAULT_4_SCALE.map((r) => ({ ...r }));

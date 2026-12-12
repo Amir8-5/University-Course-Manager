@@ -89,11 +89,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
             let pagesToCopy: number[] = [];
 
             if (pdfMode === "crop") {
-              if (maxPages > pageCount) {
-                setLoading(false);
-                setError(`Chosen max pages (${maxPages}) exceeds the total document pages (${pageCount}).`);
-                return;
-              }
+              // Shorter PDFs are uploaded whole; only longer ones get cropped.
               if (pageCount > maxPages) {
                 pagesToCopy = Array.from({ length: maxPages }, (_, i) => i);
               }

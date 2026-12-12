@@ -4,21 +4,7 @@ import { useMemo, useState } from "react";
 import type { Course } from "@/lib/types";
 import type { GradeRow } from "@/lib/gpa-scales";
 import { getCourseGradePercent, percentToGpaPoints } from "@/lib/grades";
-
-/** Distinct colors for in-progress courses only */
-export const COLORS = [
-  "#6d28d9",
-  "#2563eb",
-  "#059669",
-  "#d97706",
-  "#dc2626",
-  "#db2777",
-  "#0891b2",
-  "#4f46e5",
-];
-
-/** Single color for all completed-course segments in the chart */
-export const COMPLETED_GPA_COLOR = "#9ca3af";
+import { courseColors } from "@/lib/course-colors";
 
 type Props = {
   courses: Course[];
@@ -45,16 +31,14 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
     }
 
     const totalCredits = validCourses.reduce((s, c) => s + c.creditHours, 0);
+    // Colors come from the full course list so they match the dashboard cards.
+    const colors = courseColors(courses);
 
-    let inProgressIndex = 0;
     return validCourses.map((c) => {
       const avg = getCourseGradePercent(c) as number;
       const pts = percentToGpaPoints(avg, grades);
       const contribution = (pts * c.creditHours) / totalCredits;
-      const chartColor =
-        c.status === "completed"
-          ? COMPLETED_GPA_COLOR
-          : COLORS[inProgressIndex++ % COLORS.length];
+      const chartColor = colors.get(c.id)!;
       const label =
         c.status === "completed" ? `${c.title} (completed)` : c.title;
       return {
@@ -79,7 +63,16 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
-  let currentOffset = 0;
+  // Each segment starts where the previous one ended.
+  const segments: Array<(typeof contributions)[number] & { dashLength: number; offset: number }> = [];
+  for (const c of contributions) {
+    const prev = segments[segments.length - 1];
+    segments.push({
+      ...c,
+      dashLength: (c.contribution / maxGpa) * circumference,
+      offset: prev ? prev.offset + prev.dashLength : 0,
+    });
+  }
 
   return (
     <div className="relative flex flex-col items-center">
@@ -94,12 +87,8 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
             strokeWidth={strokeWidth}
           />
 
-          {contributions.map((c) => {
-            const fraction = c.contribution / maxGpa;
-            const dashLength = fraction * circumference;
+          {segments.map(({ dashLength, offset, ...c }) => {
             const dashGap = circumference - dashLength;
-            const offset = currentOffset;
-            currentOffset += dashLength;
 
             return (
               <circle

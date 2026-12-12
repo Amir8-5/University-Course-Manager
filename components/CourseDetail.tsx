@@ -12,6 +12,8 @@ import {
 } from "@/lib/grades";
 import { GradeItemRow } from "./GradeItemRow";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
+import { LoadError } from "./LoadError";
+import CourseLoading from "@/app/course/[id]/loading";
 import type { EventAttributes } from "ics";
 
 type Props = { courseId: string };
@@ -19,10 +21,14 @@ type Props = { courseId: string };
 export function CourseDetail({ courseId }: Props) {
   const router = useRouter();
   const course = useCoursesStore((s) => s.courses.find((c) => c.id === courseId));
+  const loadStatus = useCoursesStore((s) => s.loadStatus);
   const updateCourseMeta = useCoursesStore((s) => s.updateCourseMeta);
   const removeCourse = useCoursesStore((s) => s.removeCourse);
   const addGradeItem = useCoursesStore((s) => s.addGradeItem);
   const grades = useGpaScaleStore((s) => s.grades);
+
+  if (!course && loadStatus === "loading") return <CourseLoading />;
+  if (!course && loadStatus === "error") return <LoadError />;
 
   if (!course) {
     return (
@@ -118,8 +124,6 @@ export function CourseDetail({ courseId }: Props) {
               onChange={(e) =>
                 updateCourseMeta(course.id, {
                   status: e.target.value as "completed" | "in_progress",
-                  finalPercent:
-                    e.target.value === "completed" ? course.finalPercent : undefined,
                 })
               }
               className="mt-1 block w-full max-w-xs border-[3px] border-foreground bg-background px-3 py-2 font-bold text-foreground outline-none focus:border-primary focus:shadow-[4px_4px_0_0_var(--primary)]"
@@ -221,6 +225,12 @@ export function CourseDetail({ courseId }: Props) {
               Completed courses use your final percentage for GPA. Switch to &quot;In
               progress&quot; to track assignments and tests instead.
             </p>
+            {course.items.length > 0 ? (
+              <p className="mt-1 text-muted-foreground">
+                Your {course.items.length} grade item{course.items.length === 1 ? " is" : "s are"}{" "}
+                kept and come back if you switch to &quot;In progress&quot;.
+              </p>
+            ) : null}
           </div>
         </section>
       ) : (
