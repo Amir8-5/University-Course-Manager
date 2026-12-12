@@ -12,6 +12,14 @@ export function checkRateLimit(identifier: string, limitMs: number): boolean {
   return recent.length < MAX_REQUESTS_PER_WINDOW;
 }
 
+/** Give back the most recent credit, e.g. when the LLM call it paid for failed. */
+export function refundRateLimit(identifier: string): void {
+  const timestamps = rateLimitMap.get(identifier);
+  if (!timestamps?.length) return;
+  timestamps.pop();
+  if (timestamps.length === 0) rateLimitMap.delete(identifier);
+}
+
 export function consumeRateLimit(identifier: string, limitMs: number): void {
   const now = Date.now();
   const timestamps = rateLimitMap.get(identifier) ?? [];
