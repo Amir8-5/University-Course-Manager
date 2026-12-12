@@ -1,0 +1,18 @@
+{
+  "title": "History course: written work weighted differently per piece (not one group), bonus marks, late penalties",
+  "tags": ["unequal-items", "bonus", "distractors", "due-dates"],
+  "aliases": { "Short source analysis": ["Source analysis"], "Research essay proposal": ["Essay proposal", "Proposal"], "Map quizzes": ["Quizzes"], "Final examination": ["Final exam"] },
+  "expected": {
+    "components": [
+      { "name": "Short source analysis", "kind": "assignment", "weight": 10, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Short source analysis", "dueDate": "2026-10-09" }] },
+      { "name": "Research essay proposal", "kind": "assignment", "weight": 15, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Research essay proposal", "dueDate": "2026-11-20" }] },
+      { "name": "Research essay", "kind": "assignment", "weight": 25, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [{ "name": "Research essay", "dueDate": "2027-02-26" }] },
+      { "name": "Tutorial participation", "kind": "other", "weight": 10, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Map quizzes", "kind": "test", "weight": 6, "count": 3, "dropLowest": 0, "weightsByRank": null, "items": [] },
+      { "name": "Final examination", "kind": "test", "weight": 34, "count": 1, "dropLowest": 0, "weightsByRank": null, "items": [] }
+    ],
+    "finalExam": { "component": "Final examination", "minimumPercent": null, "belowMinimum": null, "capPercent": null },
+    "alternativeWeightings": [],
+    "notes": ["Up to 3 bonus percentage points for a museum exhibit review."]
+  }
+}

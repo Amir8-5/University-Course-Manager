@@ -1,0 +1,16 @@
+STA257 Probability and Statistics I — Winter 2027 course outline
+
+Grading
+  Labs ............................................ 25%
+  Midterm test (Feb 26, in class) .................. 25%
+  Final exam ...................................... 50%
+
+Labs: there are 10 weekly labs, and your best 8 lab marks count toward the 25%.
+
+Midterm replacement: if your final exam mark is higher than your midterm mark,
+the final exam will count for 75% of your grade and the midterm for 0%. This
+happens automatically; you don't need to ask.
+
+There is no minimum grade required on the final exam.
+Bonus: up to 2% can be added to your final grade for taking part in the
+department's research studies.

@@ -1,0 +1,34 @@
+LGC210H1 Symbolic Logic I                                   Fall 2026
+Instructor: Dr. M. Okafor          Office hours: Tuesdays 2-4 pm (room seats 12)
+
+Course communication
+Announcements are posted on the course site. For missed tests and quizzes, and
+test regrades, follow the instructions below. Allow 2 business days for email replies.
+
+Software
+Weekly quizzes are done in the LogicLab program, apart from Quiz 1, which is
+on the course site. LogicLab checks each answer as you go and lets you retry
+until the deadline. All quizzes count the same, whether a quiz has 5 problems
+or 15.
+
+Tests and Exam
+There are four in-class tests, written in lecture in weeks 3, 6, 9 and 12.
+The final exam takes place in the exam period. It is cumulative and three hours
+long. You must score at least 40% on the final exam to pass the course.
+
+Marking Scheme
+Four In-Class Tests            55% (13.75% each)
+12 Weekly Online Quizzes       10% (0.83% each)
+Final Exam (minimum 40%)       35%
+                                                                Page 2 of 5
+Test Regrade Requests
+You have seven days after a test is returned to request a regrade (worth up to
+100% of the question's marks). Requests by email will not be handled.
+
+Missed Test Policy
+If you miss one test for a documented reason, its weight moves to the other
+three tests, which are then reweighted equally to make up the 55%. If you miss
+more than two tests, talk to the instructor.
+
+Missed Quiz Policy
+Quiz answers submitted up to 48 hours late are accepted at a 50% penalty.
