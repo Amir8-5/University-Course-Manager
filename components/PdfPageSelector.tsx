@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useCallback, useState, useRef, useEffect } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
+import { Check, Maximize2 } from "lucide-react";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
+import { WinCloseButton, useEscapeKey } from "./WinChrome";
 
 // Configure PDF worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
@@ -21,10 +23,13 @@ export function PdfPageSelector({ file, selectedPages, onChange, maxSelectablePa
   const [expandedPage, setExpandedPage] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const closePreview = useCallback(() => setExpandedPage(null), []);
+  useEscapeKey(expandedPage !== null, closePreview);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    
+
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY !== 0 && e.deltaX === 0) {
         e.preventDefault();
@@ -41,9 +46,9 @@ export function PdfPageSelector({ file, selectedPages, onChange, maxSelectablePa
     setError(null);
   }
 
-  function onDocumentLoadError(error: Error) {
+  function onDocumentLoadError(err: Error) {
     setError("Failed to load PDF.");
-    console.error(error);
+    console.error(err);
   }
 
   const togglePage = (pageIndex: number) => {
@@ -61,53 +66,61 @@ export function PdfPageSelector({ file, selectedPages, onChange, maxSelectablePa
 
   const selectAll = () => {
     if (numPages) {
-       if (maxSelectablePages && numPages > maxSelectablePages) {
-         alert(`Document has ${numPages} pages which exceeds the maximum allowed selection (${maxSelectablePages}). Please select pages manually.`);
-         return;
-       }
-       const all = Array.from({ length: numPages }, (_, i) => i);
-       onChange(all);
+      if (maxSelectablePages && numPages > maxSelectablePages) {
+        alert(`Document has ${numPages} pages which exceeds the maximum allowed selection (${maxSelectablePages}). Please select pages manually.`);
+        return;
+      }
+      const all = Array.from({ length: numPages }, (_, i) => i);
+      onChange(all);
     }
-  }
+  };
 
   return (
-    <div className="mt-2 rounded-md border border-border bg-card p-4">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-medium text-foreground">Select pages</h3>
-        <div className="flex gap-3">
-            <button 
-              type="button" 
-              onClick={selectAll}
-              className="px-4 py-2 text-sm font-black uppercase border border-foreground bg-primary text-primary-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50 disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-[4px_4px_0px_0px_var(--foreground)]"
-              disabled={numPages === null}
-            >
-              Select All
-            </button>
-            <button 
-              type="button" 
-              onClick={() => onChange([])}
-              className="px-4 py-2 text-sm font-black uppercase border border-foreground bg-card text-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50 disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-[4px_4px_0px_0px_var(--foreground)]"
-              disabled={selectedPages.length === 0}
-            >
-              Clear
-            </button>
+    <div className="win-well p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-black uppercase tracking-wider text-foreground">
+          Select pages
+        </h3>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={selectAll}
+            className="win-btn win-btn-primary py-1 px-2.5 text-xs"
+            disabled={numPages === null}
+          >
+            Select All
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="win-btn py-1 px-2.5 text-xs"
+            disabled={selectedPages.length === 0}
+          >
+            Clear
+          </button>
         </div>
       </div>
-      
-      {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
-      
-      <div 
+
+      {error && (
+        <p className="win-pill-danger mb-2 px-2 py-1 text-xs font-bold" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div
         ref={scrollRef}
-        className="relative overflow-x-auto whitespace-nowrap pb-4 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent"
+        className="relative overflow-x-auto whitespace-nowrap pb-3"
       >
         <Document
           file={file}
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
-          className="inline-flex gap-4 min-h-[150px] items-center"
+          className="inline-flex min-h-[155px] items-center gap-3"
           loading={
-            <div className="animate-pulse flex gap-4">
-               {[1,2,3].map(i => <div key={i} className="w-[100px] h-[140px] bg-muted rounded-md" />)}
+            <div className="flex animate-pulse gap-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-[140px] w-[100px] border-2 border-[var(--win-dark)] bg-muted" />
+              ))}
             </div>
           }
         >
@@ -115,73 +128,97 @@ export function PdfPageSelector({ file, selectedPages, onChange, maxSelectablePa
             Array.from(new Array(numPages), (_, index) => {
               const pageNumber = index + 1;
               const isSelected = selectedPages.includes(index);
-              
+
               return (
-                <div 
-                  key={`page_${pageNumber}`} 
-                  onClick={() => togglePage(index)}
-                  onDoubleClick={() => setExpandedPage(pageNumber)}
-                  className={`
-                    cursor-pointer inline-block shrink-0 relative transition-all rounded-md overflow-hidden p-1 select-none
-                    ${isSelected ? 'ring-2 ring-primary bg-primary/10 opacity-100' : 'ring-1 ring-border hover:ring-foreground/30 hover:bg-muted opacity-80 hover:opacity-100'}
-                  `}
+                <div
+                  key={`page_${pageNumber}`}
+                  className={`relative inline-flex shrink-0 flex-col items-center border-2 p-1.5 select-none transition-colors ${
+                    isSelected
+                      ? "border-primary bg-accent/40"
+                      : "border-[var(--win-shadow)] bg-[var(--win-face-alt)] hover:border-[var(--win-dark)]"
+                  }`}
                 >
-                  <Page
-                    pageNumber={pageNumber}
-                    width={100}
-                    renderTextLayer={false}
-                    renderAnnotationLayer={false}
-                    className="shadow-sm rounded bg-white overflow-hidden pointer-events-none"
-                  />
-                  <div className="absolute top-2 right-2 z-10 pointer-events-none">
-                     <div className={`w-5 h-5 rounded-full border flex items-center justify-center bg-background shadow-sm transition-colors
-                        ${isSelected ? 'border-primary text-primary' : 'border-muted-foreground/30 text-transparent'}`}
-                     >
-                        <svg viewBox="0 0 24 24" fill="none" className="w-3 h-3" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
-                     </div>
-                  </div>
-                  <div className="text-center text-xs mt-2 font-medium text-foreground pointer-events-none">
-                    Page {pageNumber}
-                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`Page ${pageNumber}, ${isSelected ? "selected" : "not selected"}`}
+                    onClick={() => togglePage(index)}
+                    onDoubleClick={() => setExpandedPage(pageNumber)}
+                    className="cursor-pointer text-left"
+                  >
+                    <Page
+                      pageNumber={pageNumber}
+                      width={100}
+                      renderTextLayer={false}
+                      renderAnnotationLayer={false}
+                      className="border border-[var(--win-dark)] bg-white pointer-events-none"
+                    />
+                    <div className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
+                      <span className="font-mono text-xs font-bold text-foreground">
+                        P.{pageNumber}
+                      </span>
+                      <span
+                        className={`flex h-4 w-4 items-center justify-center border border-[var(--win-dark)] ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-[var(--win-well)] text-transparent"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedPage(pageNumber)}
+                    aria-label={`Preview page ${pageNumber}`}
+                    title={`Preview page ${pageNumber}`}
+                    className="win-ctrl-btn absolute top-2 right-2 z-10"
+                  >
+                    <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                  </button>
                 </div>
               );
             })}
         </Document>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Selected: <span className="font-medium text-foreground">{selectedPages.length}</span> {maxSelectablePages ? `/ ${maxSelectablePages} (Max)` : ''} pages
+
+      <p className="mt-2 font-mono text-xs text-muted-foreground">
+        Selected: <span className="font-black text-foreground">{selectedPages.length}</span>{" "}
+        {maxSelectablePages ? `/ ${maxSelectablePages} (Max)` : ""} pages
       </p>
 
       {expandedPage !== null && (
-        <div 
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-foreground/20 p-4 backdrop-blur-sm"
-          role="dialog"
+        <div
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/60 p-4"
+          role="presentation"
           onClick={(e) => {
             e.stopPropagation();
-            setExpandedPage(null);
+            closePreview();
           }}
         >
-          <div className="relative max-h-[90vh] max-w-[95vw] overflow-y-auto rounded-lg bg-card shadow-2xl border border-border" onClick={(e) => e.stopPropagation()}>
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card p-3">
-               <h3 className="font-medium text-foreground text-sm">Preview: Page {expandedPage}</h3>
-               <button
-                 type="button"
-                 onClick={() => setExpandedPage(null)}
-                 className="px-4 py-2 text-sm font-black uppercase border border-foreground bg-card text-foreground hover:bg-accent hover:text-accent-foreground"
-               >
-                 Close
-               </button>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pdf-preview-title"
+            className="win-window relative flex max-h-[90vh] max-w-[95vw] flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="win-titlebar shrink-0">
+              <h3 id="pdf-preview-title" className="font-mono text-xs sm:text-sm">
+                PDF_VIEWER.EXE — PREVIEW PAGE {expandedPage}
+              </h3>
+              <WinCloseButton onClick={closePreview} label="Close page preview" />
             </div>
-            <div className="p-4 bg-muted/20">
+            <div className="overflow-y-auto bg-[var(--win-well)] p-4">
               <Document file={file}>
                 <Page
                   pageNumber={expandedPage}
                   width={Math.min(typeof window !== "undefined" ? window.innerWidth * 0.85 : 800, 1200)}
                   renderTextLayer={true}
                   renderAnnotationLayer={true}
-                  className="mx-auto bg-white shadow-sm"
+                  className="mx-auto border-2 border-[var(--win-dark)] bg-white"
                 />
               </Document>
             </div>
