@@ -6,7 +6,7 @@ import { auth } from "@clerk/nextjs/server";
 import { extractCourseworkWithGroq } from "@/lib/groq-syllabus";
 import { parseDocumentToMarkdown } from "@/lib/llamaparse";
 import { buildWarnings } from "@/lib/syllabus-validate";
-import { checkRateLimit, consumeRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, consumeRateLimit, refundRateLimit } from "@/lib/rate-limit";
 import { isCompressed, decompressStream } from "@/lib/compression";
 import type { SyllabusParseItem } from "@/lib/syllabus-api";
 
@@ -247,6 +247,10 @@ export async function POST(request: Request) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to extract coursework.";
     console.error(msg);
+    // A failed extraction shouldn't cost the user one of their daily parses.
+    if (!isAdmin && userId) {
+      refundRateLimit(userId);
+    }
     return NextResponse.json({ error: "Failed to extract coursework."}, { status: 502 });
   }
 }

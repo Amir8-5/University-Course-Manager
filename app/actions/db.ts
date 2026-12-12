@@ -2,19 +2,28 @@
 
 import { neon } from '@neondatabase/serverless';
 import { auth } from '@clerk/nextjs/server';
-import type { Course } from '@/lib/types';
+import type { Course, GradeItem } from '@/lib/types';
 import type { GpaScaleType, GradeRow } from '@/lib/gpa-scales';
+import { CourseSchema, GpaScaleSchema, IdSchema } from '@/lib/validation';
 
-const sql = neon(process.env.UNIVERSITY_DATABASE_URL || process.env.DATABASE_URL!, { fetchOptions: { cache: 'no-store' } });
+const sql = neon(process.env.UNIVERSITY_DATABASE_URL || process.env.DATABASE_URL!, {
+  fetchOptions: { cache: 'no-store' },
+});
 
-export async function saveGpaScaleAction(scaleType: GpaScaleType, grades: GradeRow[]) {
+async function requireUserId(): Promise<string> {
   const { userId } = await auth();
   if (!userId) throw new Error('Unauthorized');
+  return userId;
+}
+
+export async function saveGpaScaleAction(scaleType: GpaScaleType, grades: GradeRow[]) {
+  const userId = await requireUserId();
+  const scale = GpaScaleSchema.parse({ scaleType, grades });
 
   await sql`
     INSERT INTO user_settings (user_id, gpa_scale_type, gpa_grades)
-    VALUES (${userId}, ${scaleType}, ${JSON.stringify(grades)}::jsonb)
-    ON CONFLICT (user_id) DO UPDATE 
+    VALUES (${userId}, ${scale.scaleType}, ${JSON.stringify(scale.grades)}::jsonb)
+    ON CONFLICT (user_id) DO UPDATE
     SET gpa_scale_type = EXCLUDED.gpa_scale_type,
         gpa_grades = EXCLUDED.gpa_grades;
   `;
@@ -35,65 +44,95 @@ export async function fetchGpaScaleAction(): Promise<{ scaleType: GpaScaleType, 
 
 export async function fetchCoursesAction(): Promise<Course[]> {
   const { userId } = await auth();
-  console.log("fetchCoursesAction userId:", userId);
   if (!userId) return [];
 
-  const courses = await sql`SELECT * FROM courses WHERE user_id = ${userId}`;
-  console.log("fetchCoursesAction courses found:", courses.length);
-  const items = courses.length > 0 
-    ? await sql`SELECT * FROM grade_items WHERE course_id IN (SELECT id FROM courses WHERE user_id = ${userId})`
-    : [];
+  // One round trip, one consistent snapshot for both tables.
+  const [courses, items] = await sql.transaction(
+    [
+      sql`SELECT id, title, code, credit_hours, status, final_percent
+          FROM courses WHERE user_id = ${userId}`,
+      sql`SELECT g.id, g.course_id, g.kind, g.name, g.score, g.weight
+          FROM grade_items g
+          JOIN courses c ON c.id = g.course_id
+          WHERE c.user_id = ${userId}`,
+    ],
+    { readOnly: true },
+  );
 
-  return courses.map((c) => {
-    return {
-      id: c.id,
-      title: c.title,
-      code: c.code,
-      creditHours: c.credit_hours,
-      status: c.status,
-      finalPercent: c.final_percent,
-      items: items.filter((i) => i.course_id === c.id).map((i) => ({
-        id: i.id,
-        kind: i.kind,
-        name: i.name,
-        score: i.score,
-        weight: i.weight
-      }))
-    };
-  });
+  const itemsByCourse = new Map<string, GradeItem[]>();
+  for (const i of items) {
+    const list = itemsByCourse.get(i.course_id) ?? [];
+    list.push({ id: i.id, kind: i.kind, name: i.name, score: i.score, weight: i.weight });
+    itemsByCourse.set(i.course_id, list);
+  }
+
+  return courses.map((c) => ({
+    id: c.id,
+    title: c.title,
+    code: c.code,
+    creditHours: c.credit_hours,
+    status: c.status,
+    finalPercent: c.final_percent,
+    items: itemsByCourse.get(c.id) ?? [],
+  }));
 }
 
-export async function saveCourseAction(course: Course) {
-  const { userId } = await auth();
-  if (!userId) throw new Error('Unauthorized');
+/** Everything the app needs on load, in one Server Action round trip. */
+export async function loadUserDataAction(): Promise<{
+  courses: Course[];
+  gpaScale: { scaleType: GpaScaleType; grades: GradeRow[] } | null;
+}> {
+  const [courses, gpaScale] = await Promise.all([fetchCoursesAction(), fetchGpaScaleAction()]);
+  return { courses, gpaScale };
+}
 
-  await sql`
-    INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent)
-    VALUES (${course.id}, ${userId}, ${course.title}, ${course.code}, ${course.creditHours}, ${course.status}, ${course.finalPercent})
-    ON CONFLICT (id) DO UPDATE 
-    SET title = EXCLUDED.title,
-        code = EXCLUDED.code,
-        credit_hours = EXCLUDED.credit_hours,
-        status = EXCLUDED.status,
-        final_percent = EXCLUDED.final_percent;
-  `;
+/**
+ * Saves a course and replaces its grade items in a single transaction.
+ *
+ * Every statement is scoped to the signed-in user, so a request carrying another
+ * user's course id changes nothing and is rejected. Items are written with one
+ * bulk `unnest` insert instead of one round trip per item.
+ */
+export async function saveCourseAction(input: Course): Promise<void> {
+  const userId = await requireUserId();
+  const course = CourseSchema.parse(input);
+  const { items } = course;
 
-  // Upsert items (this approach deletes and recreates all items for simplicity to ensure sync)
-  await sql`DELETE FROM grade_items WHERE course_id = ${course.id}`;
+  const [upserted] = await sql.transaction([
+    sql`INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent)
+        VALUES (${course.id}, ${userId}, ${course.title}, ${course.code},
+                ${course.creditHours}, ${course.status}, ${course.finalPercent})
+        ON CONFLICT (id) DO UPDATE
+        SET title = EXCLUDED.title,
+            code = EXCLUDED.code,
+            credit_hours = EXCLUDED.credit_hours,
+            status = EXCLUDED.status,
+            final_percent = EXCLUDED.final_percent
+        WHERE courses.user_id = EXCLUDED.user_id
+        RETURNING id`,
+    sql`DELETE FROM grade_items g
+        USING courses c
+        WHERE g.course_id = ${course.id} AND c.id = g.course_id AND c.user_id = ${userId}`,
+    sql`INSERT INTO grade_items (id, course_id, kind, name, score, weight)
+        SELECT t.id, c.id, t.kind, t.name, t.score, t.weight
+        FROM courses c,
+             unnest(${items.map((i) => i.id)}::uuid[],
+                    ${items.map((i) => i.kind)}::text[],
+                    ${items.map((i) => i.name)}::text[],
+                    ${items.map((i) => i.score)}::real[],
+                    ${items.map((i) => i.weight)}::real[])
+               WITH ORDINALITY AS t(id, kind, name, score, weight, ord)
+        WHERE c.id = ${course.id} AND c.user_id = ${userId}
+        ORDER BY t.ord`,
+  ]);
 
-  if (course.items.length > 0) {
-    for (const item of course.items) {
-      await sql`
-        INSERT INTO grade_items (id, course_id, kind, name, score, weight)
-        VALUES (${item.id}, ${course.id}, ${item.kind}, ${item.name}, ${item.score}, ${item.weight})
-      `;
-    }
-  }
+  // The upsert's WHERE clause skips rows owned by someone else, so nothing comes back.
+  if (upserted.length === 0) throw new Error('Forbidden');
 }
 
 export async function deleteCourseAction(courseId: string) {
-  const { userId } = await auth();
-  if (!userId) throw new Error('Unauthorized');
+  const userId = await requireUserId();
+  const id = IdSchema.parse(courseId);
 
-  await sql`DELETE FROM courses WHERE id = ${courseId} AND user_id = ${userId}`;
+  await sql`DELETE FROM courses WHERE id = ${id} AND user_id = ${userId}`;
 }
