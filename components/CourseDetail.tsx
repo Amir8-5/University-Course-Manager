@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useCoursesStore } from "@/lib/store";
 import { useGpaScaleStore } from "@/lib/gpa-store";
 import {
-  currentGradePercent,
   getCourseGradePercent,
   percentToGpaPoints,
   percentToLetterGrade,
 } from "@/lib/grades";
+import { gradeCourseModel, isStandalone } from "@/lib/grading/course";
 import { GradeItemRow } from "./GradeItemRow";
+import { CategorySection } from "./CategorySection";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 import { LoadError } from "./LoadError";
 import CourseLoading from "@/app/course/[id]/loading";
@@ -25,6 +26,7 @@ export function CourseDetail({ courseId }: Props) {
   const updateCourseMeta = useCoursesStore((s) => s.updateCourseMeta);
   const removeCourse = useCoursesStore((s) => s.removeCourse);
   const addGradeItem = useCoursesStore((s) => s.addGradeItem);
+  const addCategory = useCoursesStore((s) => s.addCategory);
   const grades = useGpaScaleStore((s) => s.grades);
 
   if (!course && loadStatus === "loading") return <CourseLoading />;
@@ -45,35 +47,34 @@ export function CourseDetail({ courseId }: Props) {
   }
 
   const displayPercent = getCourseGradePercent(course);
-  const avg =
-    course.status === "in_progress" ? currentGradePercent(course) : displayPercent;
-  const gradedItems = course.items.filter(
-    (i) => i.score !== null && !Number.isNaN(i.score) && i.weight > 0,
-  );
-  const sumGradedWeights = gradedItems.reduce((s, i) => s + i.weight, 0);
-  const totalItemWeights = course.items.reduce((s, i) => s + i.weight, 0);
+  const result = gradeCourseModel(course);
+  const avg = course.status === "in_progress" ? result.grade : displayPercent;
+  const standaloneItems = course.items.filter((i) => isStandalone(i, course.grading));
+  const categoryResults = new Map(result.scheme.categories.map((r) => [r.categoryId, r]));
+  const categoryNames = new Map(course.grading.categories.map((c) => [c.id, c.name]));
+  const weightTotal = result.scheme.totalWeight;
 
   const downloadICS = async () => {
     if (typeof window === "undefined") return;
 
-    if (course.items.length === 0) {
-      alert("No assignments or tests to export.");
+    const dated = course.items.filter((i) => i.dueDate !== null);
+    if (dated.length === 0) {
+      alert("Add due dates to your items to export them to a calendar.");
       return;
     }
 
     try {
       const { createEventsAsync } = await import("ics");
 
-      const events: EventAttributes[] = course.items.map((item, index) => {
-        const d = new Date();
-        d.setDate(d.getDate() + index + 1);
+      // All-day events on each item's due date.
+      const events: EventAttributes[] = dated.map((item) => {
+        const [y, m, d] = (item.dueDate as string).split("-").map(Number);
+        const category = item.categoryId ? categoryNames.get(item.categoryId) : undefined;
         return {
-          start: [d.getFullYear(), d.getMonth() + 1, d.getDate(), 12, 0],
-          duration: { hours: 1 },
+          start: [y, m, d],
+          duration: { days: 1 },
           title: `${course.code ? course.code + " - " : ""}${course.title}: ${item.name}`,
-          description: `Weight: ${item.weight}%. Current score: ${
-            item.score !== null ? item.score + "%" : "Not graded"
-          }.`,
+          description: category ? `Category: ${category}.` : `Weight: ${item.weight}%.`,
         };
       });
 
@@ -237,7 +238,7 @@ export function CourseDetail({ courseId }: Props) {
         <section className="mt-8">
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-2xl font-black uppercase tracking-widest text-foreground inline-block border-b-4 border-primary pb-1">
-              Assignments & tests
+              Grading
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               <SyllabusImportDialog
@@ -246,51 +247,74 @@ export function CourseDetail({ courseId }: Props) {
               />
               <button
                 type="button"
-                onClick={() => addGradeItem(course.id, "assignment")}
+                onClick={() => addCategory(course.id)}
+                title="A group of items sharing one weight, like Quizzes (10%)"
                 className="border-[3px] border-foreground bg-card px-4 py-2 text-sm font-black uppercase text-foreground hover:bg-accent hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all hover:-translate-x-1 hover:-translate-y-1"
               >
-                Add assignment
+                Add category
               </button>
               <button
                 type="button"
-                onClick={() => addGradeItem(course.id, "test")}
+                onClick={() => addGradeItem(course.id, "assignment")}
+                title="An item with its own weight, like a Final exam (40%)"
                 className="border-[3px] border-foreground bg-card px-4 py-2 text-sm font-black uppercase text-foreground hover:bg-accent hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all hover:-translate-x-1 hover:-translate-y-1"
               >
-                Add test
+                Add single item
               </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto border-[3px] border-foreground bg-card shadow-[8px_8px_0_0_var(--foreground)] mt-4 p-4">
-            <table className="w-full min-w-[36rem] border-collapse text-base font-bold mt-2">
-              <thead>
-                <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
-                  <th className="px-3 py-3 font-medium">Type</th>
-                  <th className="px-3 py-3 font-medium">Name</th>
-                  <th className="px-3 py-3 font-medium">Grade (%)</th>
-                  <th className="px-3 py-3 font-medium">Weight (%)</th>
-                  <th className="px-3 py-3 font-medium text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="text-foreground">
-                {course.items.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
-                      No items yet. Add an assignment or test.
-                    </td>
-                  </tr>
-                ) : (
-                  course.items.map((item) => (
-                    <GradeItemRow key={item.id} courseId={course.id} item={item} />
-                  ))
-                )}
-              </tbody>
-            </table>
+          <div className="space-y-8">
+            {course.grading.categories.map((category) => (
+              <CategorySection
+                key={category.id}
+                courseId={course.id}
+                category={category}
+                items={course.items.filter((i) => i.categoryId === category.id)}
+                result={categoryResults.get(category.id)}
+              />
+            ))}
+
+            {standaloneItems.length > 0 || course.grading.categories.length === 0 ? (
+              <div className="overflow-x-auto border-[3px] border-foreground bg-card shadow-[8px_8px_0_0_var(--foreground)] p-4">
+                {course.grading.categories.length > 0 ? (
+                  <h3 className="mb-2 text-lg font-black uppercase text-foreground">
+                    Items weighted on their own
+                  </h3>
+                ) : null}
+                <table className="w-full min-w-[40rem] border-collapse text-base font-bold mt-2">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
+                      <th className="px-3 py-3 font-medium">Type</th>
+                      <th className="px-3 py-3 font-medium">Name</th>
+                      <th className="px-3 py-3 font-medium">Score</th>
+                      <th className="px-3 py-3 font-medium">Weight (%)</th>
+                      <th className="px-3 py-3 font-medium">Due</th>
+                      <th className="px-3 py-3 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-foreground">
+                    {standaloneItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">
+                          No items yet. Add a category (like Quizzes, 10%) or a single item (like a
+                          Final exam, 40%).
+                        </td>
+                      </tr>
+                    ) : (
+                      standaloneItems.map((item) => (
+                        <GradeItemRow key={item.id} courseId={course.id} item={item} standalone />
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-8 border-[3px] border-foreground bg-muted p-6 text-base shadow-[8px_8px_0_0_var(--foreground)]">
             <p className="font-black text-2xl text-foreground">
-              Course average:{" "}
+              Current grade:{" "}
               <span className="tabular-nums">
                 {avg === null ? "—" : `${avg.toFixed(2)}%`}
               </span>
@@ -301,20 +325,17 @@ export function CourseDetail({ courseId }: Props) {
               ) : null}
             </p>
             <p className="mt-2 text-muted-foreground">
-              Averages use only rows with a grade and positive weight; those weights are
-              renormalized so the average matches a weighted mean of entered scores.
+              Based on graded work only: {result.weightGraded.toFixed(2)}% of the course so far,{" "}
+              {Math.max(0, result.weightRemaining).toFixed(2)}% still to come.
             </p>
-            {course.items.length > 0 ? (
-              <p className="mt-1 text-muted-foreground">
-                Graded rows: {gradedItems.length} · Sum of their weights:{" "}
-                <span className="tabular-nums">{sumGradedWeights.toFixed(2)}%</span>
-                {course.items.some((i) => i.weight > 0) ? (
-                  <>
-                    {" "}
-                    · All rows weight total:{" "}
-                    <span className="tabular-nums">{totalItemWeights.toFixed(2)}%</span>
-                  </>
-                ) : null}
+            {course.items.length > 0 && Math.abs(weightTotal - 100) > 0.01 ? (
+              <p className="mt-1 font-bold text-destructive">
+                Weights add up to {weightTotal.toFixed(2)}%, not 100%.
+              </p>
+            ) : null}
+            {result.failsCourse ? (
+              <p className="mt-1 font-bold text-destructive">
+                The final is below the minimum needed to pass the course.
               </p>
             ) : null}
           </div>

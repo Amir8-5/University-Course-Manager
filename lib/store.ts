@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type { Course, GradeItem, GradeItemKind } from "./types";
+import type { Category } from "./grading/types";
 import { saveCourseAction, deleteCourseAction } from "@/app/actions/db";
 import { currentGradePercent } from "./grades";
 import { emptyGrading, pruneGrading } from "./grading/course";
@@ -35,12 +36,16 @@ type CoursesState = {
       Pick<Course, "title" | "code" | "creditHours" | "status" | "finalPercent">
     >,
   ) => void;
-  addGradeItem: (courseId: string, kind?: GradeItemKind) => void;
+  addGradeItem: (courseId: string, kind?: GradeItemKind, categoryId?: string | null) => void;
   updateGradeItem: (
     courseId: string,
     itemId: string,
-    patch: Partial<Pick<GradeItem, "kind" | "name" | "score" | "weight">>,
+    patch: Partial<Omit<GradeItem, "id">>,
   ) => void;
+  addCategory: (courseId: string) => void;
+  updateCategory: (courseId: string, categoryId: string, patch: Partial<Omit<Category, "id">>) => void;
+  /** Removes a category and the items in it. */
+  removeCategory: (courseId: string, categoryId: string) => void;
   removeGradeItem: (courseId: string, itemId: string) => void;
   importGradeItems: (
     courseId: string,
@@ -65,6 +70,37 @@ function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
     possible: null,
     dueDate: null,
     ...fields,
+  };
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function clampNumber(n: unknown, min: number, max: number): number {
+  const x = Number(n);
+  return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : min;
+}
+
+/** Keeps an edited item within what the server accepts. */
+function sanitizeItem(item: GradeItem, course: Course): GradeItem {
+  const possible = item.possible === null ? null : clampNumber(item.possible, 0, 1000);
+  return {
+    ...item,
+    score: item.score === null || !Number.isFinite(Number(item.score)) ? null : clampNumber(item.score, 0, 1000),
+    weight: clampNumber(item.weight, 0, 100),
+    possible: possible !== null && possible > 0 ? possible : null,
+    dueDate: item.dueDate !== null && DATE.test(item.dueDate) ? item.dueDate : null,
+    categoryId: course.grading.categories.some((c) => c.id === item.categoryId) ? item.categoryId : null,
+  };
+}
+
+function sanitizeCategory(c: Category): Category {
+  const count = (n: number | undefined) => (n === undefined ? undefined : Math.round(clampNumber(n, 0, 500)));
+  return {
+    ...c,
+    name: c.name.slice(0, 255),
+    weight: clampNumber(c.weight, 0, 100),
+    dropLowest: count(c.dropLowest),
+    expectedCount: count(c.expectedCount),
   };
 }
 
@@ -95,6 +131,14 @@ export function hasPendingSaves() {
 
 export const useCoursesStore = create<CoursesState>()((set, get) => {
   const touch = (courseId: string) => saveQueue.schedule(courseId);
+
+  /** Applies an edit to an in-progress course and queues its save. */
+  const editInProgress = (courseId: string, edit: (c: Course) => Course) => {
+    set((s) => ({
+      courses: s.courses.map((c) => (c.id === courseId && c.status === "in_progress" ? edit(c) : c)),
+    }));
+    touch(courseId);
+  };
 
   return {
     courses: [],
@@ -192,52 +236,48 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       touch(id);
     },
 
-    addGradeItem: (courseId, kind = "assignment") => {
-      set((s) => ({
-        courses: s.courses.map((c) => {
-          if (c.id !== courseId || c.status !== "in_progress") return c;
-          return {
-            ...c,
-            items: [
-              ...c.items,
-              newItem({ kind }),
-            ],
-          };
-        }),
+    addGradeItem: (courseId, kind = "assignment", categoryId = null) => {
+      editInProgress(courseId, (c) => ({
+        ...c,
+        items: [...c.items, sanitizeItem(newItem({ kind, categoryId }), c)],
       }));
-      touch(courseId);
     },
 
     updateGradeItem: (courseId, itemId, patch) => {
-      set((s) => ({
-        courses: s.courses.map((c) => {
-          if (c.id !== courseId || c.status !== "in_progress") return c;
-          return {
-            ...c,
-            items: c.items.map((item) => {
-              if (item.id !== itemId) return item;
-              const next = { ...item, ...patch };
-              if (patch.score !== undefined) {
-                if (patch.score === null) next.score = null;
-                else {
-                  const n = Number(patch.score);
-                  next.score = Number.isFinite(n)
-                    ? Math.min(100, Math.max(0, n))
-                    : null;
-                }
-              }
-              if (patch.weight !== undefined) {
-                const w = Number(patch.weight);
-                next.weight = Number.isFinite(w) ? Math.min(100, Math.max(0, w)) : 0;
-              }
-              if (patch.name !== undefined) next.name = patch.name;
-              if (patch.kind !== undefined) next.kind = patch.kind;
-              return next;
-            }),
-          };
-        }),
+      editInProgress(courseId, (c) => ({
+        ...c,
+        items: c.items.map((item) => (item.id === itemId ? sanitizeItem({ ...item, ...patch }, c) : item)),
       }));
-      touch(courseId);
+    },
+
+    addCategory: (courseId) => {
+      editInProgress(courseId, (c) => ({
+        ...c,
+        grading: {
+          ...c.grading,
+          categories: [...c.grading.categories, { id: newId(), name: "", weight: 0 }],
+        },
+      }));
+    },
+
+    updateCategory: (courseId, categoryId, patch) => {
+      editInProgress(courseId, (c) => ({
+        ...c,
+        grading: {
+          ...c.grading,
+          categories: c.grading.categories.map((cat) =>
+            cat.id === categoryId ? sanitizeCategory({ ...cat, ...patch }) : cat,
+          ),
+        },
+      }));
+    },
+
+    removeCategory: (courseId, categoryId) => {
+      editInProgress(courseId, (c) => {
+        const items = c.items.filter((i) => i.categoryId !== categoryId);
+        const categories = c.grading.categories.filter((cat) => cat.id !== categoryId);
+        return { ...c, items, grading: pruneGrading({ ...c.grading, categories }, items) };
+      });
     },
 
     removeGradeItem: (courseId, itemId) => {
