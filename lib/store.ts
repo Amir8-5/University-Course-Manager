@@ -7,6 +7,8 @@ import { saveCourseAction, deleteCourseAction } from "@/app/actions/db";
 import { currentGradePercent } from "./grades";
 import { emptyGrading, pruneGrading } from "./grading/course";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
+import { applyImport, importProblem, type ImportMode } from "./syllabus/apply";
+import type { CourseImport } from "./syllabus/to-course";
 
 export type LoadStatus = "loading" | "ready" | "error";
 
@@ -49,11 +51,8 @@ type CoursesState = {
   /** Schemes, final-exam rule and bonus. */
   updateGrading: (courseId: string, patch: Partial<Omit<CourseGrading, "categories">>) => void;
   removeGradeItem: (courseId: string, itemId: string) => void;
-  importGradeItems: (
-    courseId: string,
-    rows: Array<{ name: string; kind: GradeItemKind; weight: number }>,
-    mode: "append" | "replace",
-  ) => void;
+  /** Imports a syllabus's grading scheme. Returns why it couldn't, or null once it's done. */
+  importSyllabus: (courseId: string, imp: CourseImport, mode: ImportMode) => string | null;
   retryFailedSaves: () => void;
 };
 
@@ -322,22 +321,13 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       touch(courseId);
     },
 
-    importGradeItems: (courseId, rows, mode) => {
-      set((s) => ({
-        courses: s.courses.map((c) => {
-          if (c.id !== courseId || c.status !== "in_progress") return c;
-          const newRows: GradeItem[] = rows.map((r) =>
-            newItem({
-              kind: r.kind,
-              name: r.name.trim() || "Untitled",
-              weight: Math.min(100, Math.max(0, Number.isFinite(r.weight) ? r.weight : 0)),
-            }),
-          );
-          const items = mode === "replace" ? newRows : [...c.items, ...newRows];
-          return { ...c, items, grading: pruneGrading(c.grading, items) };
-        }),
-      }));
-      touch(courseId);
+    importSyllabus: (courseId, imp, mode) => {
+      const course = get().courses.find((c) => c.id === courseId);
+      if (!course || course.status !== "in_progress") return "Only courses in progress can be edited.";
+      const problem = importProblem(course, imp, mode);
+      if (problem) return problem;
+      editInProgress(courseId, (c) => ({ ...c, ...applyImport(c, imp, mode) }));
+      return null;
     },
 
     retryFailedSaves: () => {

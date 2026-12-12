@@ -3,19 +3,21 @@ import mime from "mime";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { extractCourseworkWithGroq } from "@/lib/groq-syllabus";
+import { getGroqModel } from "@/lib/groq-syllabus";
 import { parseDocumentToMarkdown } from "@/lib/llamaparse";
-import { buildWarnings } from "@/lib/syllabus-validate";
+import { extractGrading } from "@/lib/syllabus/extract";
+import { PROMPT_VERSION } from "@/lib/syllabus/prompt";
 import { checkRateLimit, consumeRateLimit, refundRateLimit } from "@/lib/rate-limit";
 import { isCompressed, decompressStream } from "@/lib/compression";
-import type { SyllabusParseItem } from "@/lib/syllabus-api";
+import type { SyllabusParseResponse } from "@/lib/syllabus-api";
 
 // Configuration constants
 const MAX_ATTEMPTS = 2;
 const LLM_TIMEOUT_MS = 15000; // 15 seconds for LlamaParse (PDF or other docs)
-const GROQ_TIMEOUT_MS = 15000; // 15 seconds for Groq extraction
+// The model reasons before it answers, and a malformed answer gets one repair round.
+const GROQ_TIMEOUT_MS = 30000;
 
-const groqCache = new Map<string, SyllabusParseItem[]>();
+const groqCache = new Map<string, SyllabusParseResponse>();
 const MAX_CACHE_SIZE = 100;
 
 /** Helper to enforce timeout on a promise */
@@ -196,15 +198,12 @@ export async function POST(request: Request) {
 
 
 
-  // Check cache before calling Groq
-  const hash = createHash("sha256").update(markdown).digest("hex");
-  if (groqCache.has(hash)) {
-    const cachedItems = groqCache.get(hash)!;
-    const warnings = buildWarnings(cachedItems);
-    return NextResponse.json({
-      items: cachedItems,
-      warnings: warnings.length > 0 ? warnings : undefined,
-    });
+  // Check cache before calling Groq. A new prompt or model reads the syllabus again.
+  const model = getGroqModel();
+  const hash = createHash("sha256").update(`${PROMPT_VERSION}\n${model}\n${markdown}`).digest("hex");
+  const cached = groqCache.get(hash);
+  if (cached) {
+    return NextResponse.json(cached);
   }
 
   // Only consume limit if we actually need to hit the LLM (not in cache)
@@ -213,14 +212,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    let items: SyllabusParseItem[] = [];
+    let result: SyllabusParseResponse | null = null;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       try {
-        items = await withTimeout(
-          extractCourseworkWithGroq(markdown),
+        const { extraction, truncated } = await withTimeout(
+          extractGrading(markdown, { model }),
           GROQ_TIMEOUT_MS,
           "GroqAPI"
         );
+        result = { extraction, truncated };
         break; // success
       } catch (e) {
         if (attempt + 1 >= MAX_ATTEMPTS) {
@@ -232,18 +232,16 @@ export async function POST(request: Request) {
       }
     }
 
+    if (!result) throw new Error("Extraction returned nothing.");
+
     // Cache the result
     if (groqCache.size >= MAX_CACHE_SIZE) {
       const firstKey = groqCache.keys().next().value;
       if (firstKey) groqCache.delete(firstKey);
     }
-    groqCache.set(hash, items);
+    groqCache.set(hash, result);
 
-    const warnings = buildWarnings(items);
-    return NextResponse.json({
-      items,
-      warnings: warnings.length > 0 ? warnings : undefined,
-    });
+    return NextResponse.json(result);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to extract coursework.";
     console.error(msg);
