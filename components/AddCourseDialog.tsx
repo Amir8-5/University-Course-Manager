@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { Plus, FolderPlus } from "lucide-react";
 import type { CourseStatus } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
+import { WinCloseButton, useEscapeKey } from "./WinChrome";
+import { WinNumberInput } from "./WinNumberInput";
 
 export function AddCourseDialog() {
   const addCourse = useCoursesStore((s) => s.addCourse);
@@ -13,13 +16,20 @@ export function AddCourseDialog() {
   const [credits, setCredits] = useState("1");
   const [finalPercent, setFinalPercent] = useState("");
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setStatus("in_progress");
     setTitle("");
     setCode("");
     setCredits("1");
     setFinalPercent("");
-  };
+  }, []);
+
+  const close = useCallback(() => {
+    reset();
+    setOpen(false);
+  }, [reset]);
+
+  useEscapeKey(open, close);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,8 +48,7 @@ export function AddCourseDialog() {
       status,
       finalPercent: status === "completed" ? fp : null,
     });
-    reset();
-    setOpen(false);
+    close();
   };
 
   return (
@@ -47,120 +56,121 @@ export function AddCourseDialog() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="border-[3px] border-foreground bg-primary px-4 py-2.5 font-black uppercase text-primary-foreground transition-all hover:-translate-x-1 hover:-translate-y-1 hover:shadow-[4px_4px_0_0_var(--foreground)]"
+        className="win-btn win-btn-primary"
       >
+        <Plus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
         Add course
       </button>
 
       {open ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           role="presentation"
-          onClick={() => {
-            reset();
-            setOpen(false);
-          }}
+          onClick={close}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-course-title"
-            className="w-full max-w-md border-[3px] border-foreground bg-card p-6 text-card-foreground shadow-[8px_8px_0_0_var(--foreground)]"
+            className="win-window w-full max-w-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 id="add-course-title" className="text-xl font-black uppercase text-foreground">
-              New course
-            </h2>
-            <form onSubmit={submit} className="mt-4 flex flex-col gap-4">
+            <div className="win-titlebar">
+              <div className="flex items-center gap-2">
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                <h2 id="add-course-title" className="font-mono text-xs sm:text-sm">
+                  NEW_COURSE.WIZ — ADD COURSE
+                </h2>
+              </div>
+              <WinCloseButton onClick={close} label="Close add course dialog" />
+            </div>
+
+            <form onSubmit={submit} className="p-5 flex flex-col gap-4">
               <fieldset className="space-y-2">
-                <legend className="text-sm font-black uppercase text-foreground">Course status</legend>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <label className="flex cursor-pointer items-center gap-2 border-[3px] border-border px-3 py-2 font-bold uppercase transition-all has-[:checked]:border-primary has-[:checked]:bg-primary/10">
+                <legend className="text-xs font-black uppercase tracking-wider text-foreground">
+                  Course status
+                </legend>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="win-panel flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
                     <input
                       type="radio"
                       name="course-status"
                       checked={status === "in_progress"}
                       onChange={() => setStatus("in_progress")}
-                      className="text-primary"
+                      className="win-radio"
                     />
-                    <span className="text-sm">In progress</span>
+                    <span>In progress</span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 border-[3px] border-border px-3 py-2 font-bold uppercase transition-all has-[:checked]:border-primary has-[:checked]:bg-primary/10">
+                  <label className="win-panel flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
                     <input
                       type="radio"
                       name="course-status"
                       checked={status === "completed"}
                       onChange={() => setStatus("completed")}
-                      className="text-primary"
+                      className="win-radio"
                     />
-                    <span className="text-sm">Completed</span>
+                    <span>Completed</span>
                   </label>
                 </div>
               </fieldset>
 
               {status === "completed" ? (
-                <label className="block text-sm font-black uppercase text-foreground">
+                <label className="block text-xs font-black uppercase tracking-wider text-foreground">
                   Final grade (%)
-                  <input
-                    type="number"
+                  <WinNumberInput
                     required
                     min={0}
                     max={100}
                     step={0.01}
+                    buttonStep={1}
                     value={finalPercent}
-                    onChange={(e) => setFinalPercent(e.target.value)}
-                    className="mt-1 w-full border-[3px] border-foreground bg-background px-3 py-2 font-bold text-foreground outline-none focus:border-primary focus:shadow-[4px_4px_0_0_var(--primary)]"
+                    onValueChange={setFinalPercent}
+                    aria-label="Final grade percentage"
+                    className="mt-1 flex w-full"
                     placeholder="e.g. 87.5"
                   />
                 </label>
               ) : null}
 
-              <label className="block text-sm font-black uppercase text-foreground">
+              <label className="block text-xs font-black uppercase tracking-wider text-foreground">
                 Title
                 <input
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="mt-1 w-full border-[3px] border-foreground bg-background px-3 py-2 font-bold text-foreground outline-none focus:border-primary focus:shadow-[4px_4px_0_0_var(--primary)]"
+                  className="win-input mt-1 w-full"
                   placeholder="e.g. Linear Algebra"
                 />
               </label>
-              <label className="block text-sm font-black uppercase text-foreground">
+
+              <label className="block text-xs font-black uppercase tracking-wider text-foreground">
                 Code{" "}
-                <span className="font-bold text-muted-foreground uppercase">(optional)</span>
+                <span className="font-semibold text-muted-foreground">(optional)</span>
                 <input
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  className="mt-1 w-full border-[3px] border-foreground bg-background px-3 py-2 font-bold text-foreground outline-none focus:border-primary focus:shadow-[4px_4px_0_0_var(--primary)]"
+                  className="win-input mt-1 w-full font-mono"
                   placeholder="e.g. MATH 201"
                 />
               </label>
-              <label className="block text-sm font-black uppercase text-foreground">
+
+              <label className="block text-xs font-black uppercase tracking-wider text-foreground">
                 Credit hours
                 <select
                   value={credits}
                   onChange={(e) => setCredits(e.target.value)}
-                  className="mt-1 w-full border-[3px] border-foreground bg-background px-3 py-2 font-bold text-foreground outline-none focus:border-primary focus:shadow-[4px_4px_0_0_var(--primary)]"
+                  className="win-input mt-1 w-full font-mono tabular-nums"
                 >
                   <option value="0.5">0.5</option>
                   <option value="1">1</option>
                 </select>
               </label>
-              <div className="mt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    reset();
-                    setOpen(false);
-                  }}
-                  className="border-[3px] border-border px-4 py-2 font-black uppercase text-foreground hover:bg-muted transition-all hover:-translate-x-1 hover:-translate-y-1 hover:shadow-[4px_4px_0_0_var(--foreground)]"
-                >
+
+              <div className="mt-2 flex justify-end gap-2.5 border-t-2 border-[var(--win-shadow)] pt-4">
+                <button type="button" onClick={close} className="win-btn">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="border-[3px] border-foreground bg-primary px-4 py-2 font-black uppercase text-primary-foreground hover:bg-primary/90 transition-all hover:-translate-x-1 hover:-translate-y-1 hover:shadow-[4px_4px_0_0_var(--foreground)]"
-                >
+                <button type="submit" className="win-btn win-btn-primary">
                   Save
                 </button>
               </div>
