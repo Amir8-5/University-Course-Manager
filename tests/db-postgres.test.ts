@@ -3,47 +3,18 @@
  * in memory) instead of a mock, so the queries, casts and migration are checked
  * by an actual database.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Course } from "@/lib/types";
 import { makeCourse, makeItem } from "./fixtures";
+import { migration, pglite as holder } from "./pglite-neon";
 
-const { holder, authMock } = vi.hoisted(() => ({
-  holder: { db: null as PGlite | null },
-  authMock: vi.fn(),
-}));
+const { authMock } = vi.hoisted(() => ({ authMock: vi.fn() }));
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: () => authMock() }));
-
-// A stand-in for Neon's `sql` tag: same call shapes, executed by PGlite.
-vi.mock("@neondatabase/serverless", () => {
-  type Query = PromiseLike<unknown[]> & { run: () => Promise<unknown[]> };
-  const tag = (strings: TemplateStringsArray, ...values: unknown[]): Query => {
-    const text = strings.slice(1).reduce((acc, s, i) => `${acc}$${i + 1}${s}`, strings[0]);
-    const run = async () => (await holder.db!.query(text, values)).rows;
-    return { run, then: (onOk, onErr) => run().then(onOk, onErr) };
-  };
-  const transaction = async (queries: Query[]) => {
-    const db = holder.db!;
-    await db.exec("BEGIN");
-    try {
-      const results = [];
-      for (const q of queries) results.push(await q.run());
-      await db.exec("COMMIT");
-      return results;
-    } catch (err) {
-      await db.exec("ROLLBACK");
-      throw err;
-    }
-  };
-  return { neon: () => Object.assign(tag, { transaction }) };
-});
+vi.mock("@neondatabase/serverless", async () => (await import("./pglite-neon")).neonOnPGlite());
 
 import { fetchCoursesAction, saveCourseAction } from "@/app/actions/db";
-
-const migration = (name: string) => readFileSync(join(__dirname, "..", "db", "migrations", name), "utf8");
 
 beforeEach(async () => {
   holder.db = new PGlite();
