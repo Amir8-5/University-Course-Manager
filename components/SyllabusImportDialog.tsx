@@ -55,23 +55,6 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
   useEscapeKey(open, close);
 
   const parseSyllabus = async () => {
-    const adminToken = localStorage.getItem("admin-token");
-    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-    // We store an array of timestamps in localStorage loosely matching the server logic for better UX
-    let parseHistory: number[] = [];
-    try {
-      parseHistory = JSON.parse(localStorage.getItem("parse-history") || "[]");
-    } catch { parseHistory = []; }
-
-    const now = Date.now();
-    const recentParses = parseHistory.filter(t => now - t < ONE_DAY_MS);
-
-    if (!adminToken && recentParses.length >= 2) {
-      setError("Daily limit reached. You can only perform two syllabus parses per day.");
-      return;
-    }
-
     setError(null);
     setPreview(null);
     setApplyError(null);
@@ -159,11 +142,6 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
 
       setPreview(toCourseImport(data.extraction));
       setTruncated(data.truncated ?? false);
-
-      // Update local history for UX
-      const currentHistory = JSON.parse(localStorage.getItem("parse-history") || "[]");
-      currentHistory.push(Date.now());
-      localStorage.setItem("parse-history", JSON.stringify(currentHistory));
     } catch (e) {
       if (e instanceof Error) {
         setError(e.message);
@@ -254,7 +232,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
 
             <div className="overflow-y-auto p-5 space-y-4">
               <p className="text-xs font-mono uppercase text-muted-foreground">
-                Max two syllabus parses per day.
+                Two new syllabi a day. One someone already parsed is free.
               </p>
 
               {/* Accessible Tabs */}

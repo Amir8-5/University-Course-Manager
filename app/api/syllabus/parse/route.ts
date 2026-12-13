@@ -1,13 +1,20 @@
 import "@/lib/polyfills";
 import mime from "mime";
-import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { getGroqModel } from "@/lib/groq-syllabus";
 import { parseDocumentToMarkdown } from "@/lib/llamaparse";
 import { extractGrading } from "@/lib/syllabus/extract";
 import { PROMPT_VERSION } from "@/lib/syllabus/prompt";
-import { checkRateLimit, consumeRateLimit, refundRateLimit } from "@/lib/rate-limit";
+import {
+  DAILY_PARSES,
+  cachedParse,
+  giveBackParse,
+  hasParseLeft,
+  parseCacheKey,
+  saveParse,
+  takeParse,
+} from "@/lib/syllabus/parse-store";
 import { isCompressed, decompressStream } from "@/lib/compression";
 import type { SyllabusParseResponse } from "@/lib/syllabus-api";
 
@@ -17,8 +24,12 @@ const LLM_TIMEOUT_MS = 15000; // 15 seconds for LlamaParse (PDF or other docs)
 // The model reasons before it answers, and a malformed answer gets one repair round.
 const GROQ_TIMEOUT_MS = 30000;
 
-const groqCache = new Map<string, SyllabusParseResponse>();
-const MAX_CACHE_SIZE = 100;
+const LIMIT_REACHED = `Daily limit reached. You can parse ${DAILY_PARSES} new syllabi a day; ones already parsed are free.`;
+
+function unavailable(e: unknown) {
+  console.error("Syllabus parse store failed:", e instanceof Error ? e.message : e);
+  return NextResponse.json({ error: "Syllabus import is unavailable right now. Try again soon." }, { status: 503 });
+}
 
 /** Helper to enforce timeout on a promise */
 function withTimeout<T>(promise: Promise<T>, ms: number, name: string): Promise<T> {
@@ -93,14 +104,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-  if (!isAdmin && userId && !checkRateLimit(userId, ONE_DAY_MS)) {
-    return NextResponse.json(
-      { error: "Daily limit reached. You can only parse two syllabi per day." },
-      { status: 429 },
-    );
-  }
-
   let currentRequest = request;
   if (isCompressed(request) && request.body) {
     try {
@@ -161,6 +164,19 @@ export async function POST(request: Request) {
     }
     const mimeType = resolveMime(fileField);
 
+    // LlamaParse is paid, so a user with no parses left stops before it. A PDF (read here)
+    // or pasted text goes on to the cache, where a syllabus already parsed is still free.
+    // This is only a quick check; takeParse below is the one that counts.
+    if (mimeType !== "application/pdf" && !isAdmin && userId) {
+      try {
+        if (!(await hasParseLeft(userId))) {
+          return NextResponse.json({ error: LIMIT_REACHED }, { status: 429 });
+        }
+      } catch (e) {
+        return unavailable(e);
+      }
+    }
+
     // Turn it into buffer for pdf-parse
     const buf = new Uint8Array(await fileField.arrayBuffer());
     try {
@@ -198,17 +214,23 @@ export async function POST(request: Request) {
 
 
 
-  // Check cache before calling Groq. A new prompt or model reads the syllabus again.
+  // A syllabus someone already parsed is served from the cache and doesn't use a parse.
   const model = getGroqModel();
-  const hash = createHash("sha256").update(`${PROMPT_VERSION}\n${model}\n${markdown}`).digest("hex");
-  const cached = groqCache.get(hash);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
-
-  // Only consume limit if we actually need to hit the LLM (not in cache)
-  if (!isAdmin && userId) {
-    consumeRateLimit(userId, ONE_DAY_MS);
+  const key = parseCacheKey(PROMPT_VERSION, model, markdown);
+  let parseId: number | null = null;
+  try {
+    const cached = await cachedParse(key);
+    if (cached) {
+      return NextResponse.json(cached);
+    }
+    if (!isAdmin && userId) {
+      parseId = await takeParse(userId);
+      if (parseId === null) {
+        return NextResponse.json({ error: LIMIT_REACHED }, { status: 429 });
+      }
+    }
+  } catch (e) {
+    return unavailable(e);
   }
 
   try {
@@ -234,20 +256,19 @@ export async function POST(request: Request) {
 
     if (!result) throw new Error("Extraction returned nothing.");
 
-    // Cache the result
-    if (groqCache.size >= MAX_CACHE_SIZE) {
-      const firstKey = groqCache.keys().next().value;
-      if (firstKey) groqCache.delete(firstKey);
-    }
-    groqCache.set(hash, result);
-
+    // A failed cache write only means the next upload of this syllabus calls the model again.
+    await saveParse(key, result).catch((e) =>
+      console.error("Couldn't cache the parse:", e instanceof Error ? e.message : e),
+    );
     return NextResponse.json(result);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to extract coursework.";
     console.error(msg);
     // A failed extraction shouldn't cost the user one of their daily parses.
-    if (!isAdmin && userId) {
-      refundRateLimit(userId);
+    if (parseId !== null) {
+      await giveBackParse(parseId).catch((err) =>
+        console.error("Couldn't give the parse back:", err instanceof Error ? err.message : err),
+      );
     }
     return NextResponse.json({ error: "Failed to extract coursework."}, { status: 502 });
   }
