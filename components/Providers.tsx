@@ -2,9 +2,9 @@
 
 import { useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { flushPendingSaves, hasPendingSaves, useCoursesStore } from "@/lib/store";
+import { flushPendingSaves, hasPendingSaves, setRepository, useCoursesStore } from "@/lib/store";
 import { defaultsForScale, useGpaScaleStore } from "@/lib/gpa-store";
-import { loadUserDataAction } from "@/app/actions/db";
+import { accountRepository } from "@/lib/repository";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
@@ -20,12 +20,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
     }
 
     let cancelled = false;
+    setRepository(accountRepository);
     useCoursesStore.getState().startLoading(userId);
 
-    loadUserDataAction()
-      .then(({ courses, gpaScale }) => {
+    accountRepository
+      .load()
+      .then(({ courses, gpaScale, problem }) => {
         if (cancelled) return;
-        useCoursesStore.getState().hydrate(courses);
+        useCoursesStore.getState().hydrate(courses, problem);
         if (gpaScale) {
           useGpaScaleStore.setState({
             scaleType: gpaScale.scaleType,

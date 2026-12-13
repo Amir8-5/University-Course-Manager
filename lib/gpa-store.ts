@@ -3,13 +3,17 @@
 import { create } from "zustand";
 import type { GpaScaleType, GradeRow, GpaScaleConfig } from "./gpa-scales";
 import { DEFAULT_4_SCALE, DEFAULT_9_SCALE } from "./gpa-scales";
-import { saveGpaScaleAction } from "@/app/actions/db";
+import { getRepository } from "./store";
 
 type GpaScaleState = GpaScaleConfig & {
   setScaleType: (type: GpaScaleType) => void;
   updateGradeRow: (index: number, patch: Partial<Pick<GradeRow, "minPercent">>) => void;
   resetToDefaults: () => void;
 };
+
+function save(scaleType: GpaScaleType, grades: GradeRow[]) {
+  getRepository().saveGpaScale({ scaleType, grades }).catch(console.error);
+}
 
 export function defaultsForScale(type: GpaScaleType): GradeRow[] {
   return type === "9.0"
@@ -24,7 +28,7 @@ export const useGpaScaleStore = create<GpaScaleState>()((set, get) => ({
   setScaleType: (type) => {
     const grades = defaultsForScale(type);
     set({ scaleType: type, grades });
-    saveGpaScaleAction(type, grades).catch(console.error);
+    save(type, grades);
   },
 
   updateGradeRow: (index, patch) => {
@@ -35,12 +39,12 @@ export const useGpaScaleStore = create<GpaScaleState>()((set, get) => ({
       });
       return { grades };
     });
-    saveGpaScaleAction(get().scaleType, get().grades).catch(console.error);
+    save(get().scaleType, get().grades);
   },
 
   resetToDefaults: () => {
     const grades = defaultsForScale(get().scaleType);
     set({ grades });
-    saveGpaScaleAction(get().scaleType, grades).catch(console.error);
+    save(get().scaleType, grades);
   },
 }));
