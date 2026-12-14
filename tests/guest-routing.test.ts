@@ -18,6 +18,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
+vi.mock("@/app/actions/db", () => ({}));
 vi.mock("@/components/Dashboard", () => ({ Dashboard: () => null }));
 vi.mock("@/components/Landing", () => ({ Landing: () => null }));
 vi.mock("@/components/CourseDetail", () => ({ CourseDetail: () => null }));

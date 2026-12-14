@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { flushPendingSaves, hasPendingSaves, setRepository, useCoursesStore } from "@/lib/store";
 import { defaultsForScale, useGpaScaleStore } from "@/lib/gpa-store";
+import { loadCourses } from "@/lib/load-courses";
 import { accountRepository } from "@/lib/repository";
 import { createBrowserRepository } from "@/lib/browser-repository";
 import { endGuestAction } from "@/app/actions/guest";
@@ -40,26 +41,7 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
       }
 
       const repository = owner === "guest" ? createBrowserRepository(window.localStorage) : accountRepository;
-      setRepository(repository);
-      useCoursesStore.getState().startLoading(owner);
-      try {
-        const { courses, gpaScale, problem } = await repository.load();
-        if (cancelled) return;
-        useCoursesStore.getState().hydrate(courses, problem);
-        useGpaScaleStore.setState(
-          gpaScale
-            ? {
-                scaleType: gpaScale.scaleType,
-                // Letter lookup walks the table top-down, so keep it sorted highest first.
-                grades: [...gpaScale.grades].sort((a, b) => b.minPercent - a.minPercent),
-              }
-            : defaultScale(),
-        );
-      } catch (e) {
-        if (cancelled) return;
-        console.error("Failed to load data", e);
-        useCoursesStore.getState().setLoadError();
-      }
+      await loadCourses(repository, owner, () => cancelled);
     })();
 
     return () => {
