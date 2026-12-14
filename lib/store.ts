@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import type { Course, CourseGrading, GradeItem, GradeItemKind } from "./types";
 import type { Category } from "./grading/types";
-import { saveCourseAction, deleteCourseAction } from "@/app/actions/db";
+import { accountRepository, type Repository } from "./repository";
 import { currentGradePercent } from "./grades";
 import { emptyGrading, pruneGrading } from "./grading/course";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
@@ -22,12 +22,16 @@ type AddCourseInput = {
 
 type CoursesState = {
   courses: Course[];
-  /** Clerk user id the loaded courses belong to. */
+  /** Clerk user id the loaded courses belong to, or "guest". */
   ownerId: string | null;
+  /** Where edits are saved: the account, or this browser for a guest. */
+  storage: Repository["kind"];
   loadStatus: LoadStatus;
+  /** Why some saved courses couldn't be loaded, to show the user. */
+  loadNotice: string | null;
   saveStatus: SaveStatus;
   startLoading: (ownerId: string) => void;
-  hydrate: (remote: Course[]) => void;
+  hydrate: (remote: Course[], notice?: string | null) => void;
   setLoadError: () => void;
   reset: () => void;
   addCourse: (input: AddCourseInput) => void;
@@ -139,8 +143,20 @@ function suggestedFinalPercent(course: Course): number | null {
   return avg === null ? null : Math.round(avg * 100) / 100;
 }
 
+let repository: Repository = accountRepository;
+
+/** Sends saves to the account or to this browser. Set before loading a user's courses. */
+export function setRepository(next: Repository) {
+  repository = next;
+  useCoursesStore.setState({ storage: next.kind });
+}
+
+export function getRepository(): Repository {
+  return repository;
+}
+
 const saveQueue = createSaveQueue<Course>({
-  save: (course) => saveCourseAction(course),
+  save: (course) => repository.saveCourse(course),
   getSnapshot: (id) => useCoursesStore.getState().courses.find((c) => c.id === id),
   onStatusChange: (saveStatus) => useCoursesStore.setState({ saveStatus }),
 });
@@ -168,27 +184,29 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
   return {
     courses: [],
     ownerId: null,
+    storage: repository.kind,
     loadStatus: "loading",
+    loadNotice: null,
     saveStatus: "idle",
 
     startLoading: (ownerId) =>
       set((s) =>
         s.ownerId === ownerId
           ? { loadStatus: "loading" }
-          : { ownerId, courses: [], loadStatus: "loading" },
+          : { ownerId, courses: [], loadStatus: "loading", loadNotice: null },
       ),
 
-    hydrate: (remote) =>
+    hydrate: (remote, notice = null) =>
       set((s) => {
         // Keep courses created locally before the fetch returned; their saves are already queued.
         const remoteIds = new Set(remote.map((c) => c.id));
         const localOnly = s.courses.filter((c) => !remoteIds.has(c.id));
-        return { courses: [...remote, ...localOnly], loadStatus: "ready" };
+        return { courses: [...remote, ...localOnly], loadStatus: "ready", loadNotice: notice };
       }),
 
     setLoadError: () => set({ loadStatus: "error" }),
 
-    reset: () => set({ courses: [], ownerId: null, loadStatus: "ready" }),
+    reset: () => set({ courses: [], ownerId: null, loadStatus: "ready", loadNotice: null }),
 
     addCourse: ({ title, code, creditHours, status, finalPercent }) => {
       const newCourse: Course = {
@@ -214,7 +232,7 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
 
       saveQueue.cancel(id);
       set((s) => ({ courses: s.courses.filter((c) => c.id !== id) }));
-      deleteCourseAction(id).catch((err) => {
+      repository.deleteCourse(id).catch((err) => {
         console.error("Delete failed; restoring course", err);
         set((s) => {
           const courses = [...s.courses];
