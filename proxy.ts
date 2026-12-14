@@ -1,6 +1,14 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
-const isPublicRoute = createRouteMatcher(['/sign-in(.*)', '/sign-up(.*)', '/api/webhooks(.*)'])
+// The home page shows the landing page or a guest's dashboard, and guests open course pages.
+// Their data stays safe without the proxy: every Server Action and API route checks the user itself.
+const isPublicRoute = createRouteMatcher([
+  '/',
+  '/course(.*)',
+  '/sign-in(.*)',
+  '/sign-up(.*)',
+  '/api/webhooks(.*)',
+])
 
 const handler = clerkMiddleware(
   async (auth, request) => {

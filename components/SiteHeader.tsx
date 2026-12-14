@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Monitor, LogIn } from "lucide-react";
+import { Monitor } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { SaveIndicator } from "./SaveIndicator";
 import { auth } from "@clerk/nextjs/server";
-import { UserButton, SignInButton } from "@clerk/nextjs";
+import { UserButton } from "@clerk/nextjs";
+import { SignInModalButton } from "./SignInModalButton";
 
 const clerkAppearance = {
   variables: {
@@ -36,19 +37,14 @@ export async function SiteHeader() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {userId ? <SaveIndicator /> : null}
+          <SaveIndicator />
           <ThemeToggle />
           {userId ? (
             <div className="win-status-pane py-0.5 px-1.5">
               <UserButton appearance={clerkAppearance} />
             </div>
           ) : (
-            <SignInButton mode="modal">
-              <button type="button" className="win-btn win-btn-primary">
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                Sign In
-              </button>
-            </SignInButton>
+            <SignInModalButton label="Sign In" className="win-btn win-btn-primary" />
           )}
         </div>
       </div>
