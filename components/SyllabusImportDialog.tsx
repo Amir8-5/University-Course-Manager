@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import type { SyllabusParseResponse } from "@/lib/syllabus-api";
 import { toCourseImport, type CourseImport } from "@/lib/syllabus/to-course";
 import { useCoursesStore } from "@/lib/store";
+import { SignInButton } from "@clerk/nextjs";
 import { fetchWithCompression } from "@/lib/http";
 import { FileUp, Lock, Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -20,6 +21,7 @@ type Props = {
 
 export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
   const importSyllabus = useCoursesStore((s) => s.importSyllabus);
+  const storage = useCoursesStore((s) => s.storage);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"file" | "text">("text");
   const [pastedText, setPastedText] = useState("");
@@ -173,6 +175,18 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     }
     close();
   };
+
+  // Parsing calls paid APIs, and the daily limit is per account.
+  if (storage === "browser") {
+    return (
+      <SignInButton mode="modal">
+        <button type="button" className="win-btn win-btn-accent">
+          <FileUp className="h-4 w-4" aria-hidden="true" />
+          Sign in to import from a syllabus
+        </button>
+      </SignInButton>
+    );
+  }
 
   return (
     <>

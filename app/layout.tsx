@@ -5,6 +5,8 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Providers } from "@/components/Providers";
 import { SiteHeader } from "@/components/SiteHeader";
+import { GuestBanner } from "@/components/GuestBanner";
+import { isGuest } from "@/lib/guest";
 import { THEME_STORAGE_KEY } from "@/lib/constants";
 import "./globals.css";
 
@@ -25,11 +27,12 @@ export const metadata: Metadata = {
 
 const themeScript = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_KEY)};var t=localStorage.getItem(k);var d=document.documentElement;if(t==="dark"){d.classList.add("dark");d.classList.remove("light");}else if(t==="light"){d.classList.add("light");d.classList.remove("dark");}else{d.classList.remove("light","dark");}}catch(e){}})();`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const guest = await isGuest();
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`} suppressHydrationWarning>
       <head>
@@ -40,8 +43,9 @@ export default function RootLayout({
           <a href="#main-content" className="skip-link">
             Skip to main content
           </a>
-          <Providers>
+          <Providers guest={guest}>
             <SiteHeader />
+            <GuestBanner />
             {children}
           </Providers>
           <Analytics />

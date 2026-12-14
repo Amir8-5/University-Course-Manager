@@ -5,47 +5,67 @@ import { useAuth } from "@clerk/nextjs";
 import { flushPendingSaves, hasPendingSaves, setRepository, useCoursesStore } from "@/lib/store";
 import { defaultsForScale, useGpaScaleStore } from "@/lib/gpa-store";
 import { accountRepository } from "@/lib/repository";
+import { createBrowserRepository } from "@/lib/browser-repository";
+import { endGuestAction } from "@/app/actions/guest";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+const defaultScale = () => ({ scaleType: "4.0" as const, grades: defaultsForScale("4.0") });
+
+/**
+ * Loads the courses for whoever is here: a signed-in user from their account, a
+ * guest (`guest`, from the cookie) from this browser, and nobody for a visitor.
+ */
+export function Providers({ children, guest }: { children: React.ReactNode; guest: boolean }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
+  const owner = !isLoaded ? null : isSignedIn && userId ? userId : guest ? "guest" : "visitor";
+
+  // Signing in ends guest mode, so that signing out later leads to the landing page.
+  useEffect(() => {
+    if (isSignedIn && guest) void endGuestAction();
+  }, [isSignedIn, guest]);
 
   useEffect(() => {
-    if (!isLoaded) return;
-
-    if (!isSignedIn || !userId) {
-      useCoursesStore.getState().reset();
-      // Local reset only: saving defaults for a signed-out visitor would just fail.
-      useGpaScaleStore.setState({ scaleType: "4.0", grades: defaultsForScale("4.0") });
-      return;
-    }
+    if (owner === null) return;
 
     let cancelled = false;
-    setRepository(accountRepository);
-    useCoursesStore.getState().startLoading(userId);
+    void (async () => {
+      // Edits still waiting to save go where they were made before the repository changes.
+      await flushPendingSaves().catch(() => {});
+      if (cancelled) return;
 
-    accountRepository
-      .load()
-      .then(({ courses, gpaScale, problem }) => {
+      if (owner === "visitor") {
+        setRepository(accountRepository);
+        useCoursesStore.getState().reset();
+        useGpaScaleStore.setState(defaultScale());
+        return;
+      }
+
+      const repository = owner === "guest" ? createBrowserRepository(window.localStorage) : accountRepository;
+      setRepository(repository);
+      useCoursesStore.getState().startLoading(owner);
+      try {
+        const { courses, gpaScale, problem } = await repository.load();
         if (cancelled) return;
         useCoursesStore.getState().hydrate(courses, problem);
-        if (gpaScale) {
-          useGpaScaleStore.setState({
-            scaleType: gpaScale.scaleType,
-            // Letter lookup walks the table top-down, so keep it sorted highest first.
-            grades: [...gpaScale.grades].sort((a, b) => b.minPercent - a.minPercent),
-          });
-        }
-      })
-      .catch((e) => {
+        useGpaScaleStore.setState(
+          gpaScale
+            ? {
+                scaleType: gpaScale.scaleType,
+                // Letter lookup walks the table top-down, so keep it sorted highest first.
+                grades: [...gpaScale.grades].sort((a, b) => b.minPercent - a.minPercent),
+              }
+            : defaultScale(),
+        );
+      } catch (e) {
         if (cancelled) return;
         console.error("Failed to load data", e);
         useCoursesStore.getState().setLoadError();
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, isSignedIn, userId]);
+  }, [owner]);
 
   // Push debounced edits out before the tab is hidden or closed, and warn if some are still in flight.
   useEffect(() => {
