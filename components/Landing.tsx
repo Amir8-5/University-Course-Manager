@@ -42,7 +42,8 @@ export function Landing() {
           </div>
           <p className="text-xs text-muted-foreground">
             Without an account, your courses are kept in this browser only. With an account, they&apos;re saved to it
-            and follow you to any device. Importing from a syllabus needs an account.
+            and follow you to any device. If you start without one, you can move this browser&apos;s courses into an
+            account when you sign in. Importing from a syllabus needs an account.
           </p>
         </div>
       </section>

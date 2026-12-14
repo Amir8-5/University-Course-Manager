@@ -6,6 +6,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { Providers } from "@/components/Providers";
 import { SiteHeader } from "@/components/SiteHeader";
 import { GuestBanner } from "@/components/GuestBanner";
+import { MoveGuestCourses } from "@/components/MoveGuestCourses";
 import { isGuest } from "@/lib/guest";
 import { THEME_STORAGE_KEY } from "@/lib/constants";
 import "./globals.css";
@@ -46,6 +47,7 @@ export default async function RootLayout({
           <Providers guest={guest}>
             <SiteHeader />
             <GuestBanner />
+            <MoveGuestCourses />
             {children}
           </Providers>
           <Analytics />

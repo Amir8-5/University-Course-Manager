@@ -12,6 +12,9 @@ export const GUEST_STORAGE_KEY = "cm-guest-v1";
 /** Where data that couldn't be read is kept before the key is written over. */
 export const UNREADABLE_KEY = `${GUEST_STORAGE_KEY}-unreadable`;
 
+/** Courses moved into an account per request; any more stay in the browser and are offered again. */
+export const MAX_GUEST_COURSES_PER_MOVE = 50;
+
 const VERSION = 1;
 
 type Saved = { version: typeof VERSION; courses: unknown[]; gpaScale: unknown };
@@ -38,7 +41,7 @@ function read(storage: Storage): Saved | null | "unreadable" {
 
 const idOf = (raw: unknown) => (raw && typeof raw === "object" ? (raw as { id?: unknown }).id : undefined);
 
-export function createBrowserRepository(storage: Storage): Repository {
+export function createBrowserRepository(storage: Storage): Repository & { clear(): void } {
   /**
    * Reads, changes and writes the saved data. Courses that don't pass validation are
    * left as they are rather than dropped, so a save never deletes them.
@@ -56,6 +59,11 @@ export function createBrowserRepository(storage: Storage): Repository {
 
   return {
     kind: "browser",
+
+    /** Deletes the guest's courses and GPA scale from this browser. */
+    clear() {
+      storage.removeItem(GUEST_STORAGE_KEY);
+    },
 
     async load(): Promise<StoredData> {
       const saved = read(storage);
