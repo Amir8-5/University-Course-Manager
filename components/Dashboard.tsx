@@ -8,6 +8,7 @@ import { useGpaScaleStore } from "@/lib/gpa-store";
 import { academicSummary } from "@/lib/grades";
 import { isPercentageScale, maxGpaForScale } from "@/lib/gpa-scales";
 import { compareTermsDesc, uniqueTerms } from "@/lib/terms";
+import { ActionHub } from "./ActionHub";
 import { AddCourseDialog } from "./AddCourseDialog";
 import { CourseCard } from "./CourseCard";
 import { GpaChart } from "./GpaChart";
@@ -239,6 +240,10 @@ export function Dashboard() {
           </div>
         </section>
       ),
+    },
+    {
+      id: "action-hub",
+      render: () => <ActionHub />,
     },
     {
       id: "courses-explorer",

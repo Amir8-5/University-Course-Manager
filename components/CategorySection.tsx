@@ -147,13 +147,14 @@ export function CategorySection({ courseId, category, items, result }: Props) {
                 <th className="px-3 py-2.5 pl-4">Name</th>
                 <th className="px-3 py-2.5">Score</th>
                 <th className="px-3 py-2.5">Due</th>
+                <th className="px-3 py-2.5">Status</th>
                 <th className="px-3 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="text-foreground">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                  <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
                     No items yet.
                   </td>
                 </tr>

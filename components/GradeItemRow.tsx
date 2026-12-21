@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { GradeItem } from "@/lib/types";
+import type { GradeItem, WorkStatus } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
 import { Trash2, Pencil, Check } from "lucide-react";
 import { WinNumberInput } from "./WinNumberInput";
@@ -19,6 +19,27 @@ const KIND_LABEL: Record<GradeItem["kind"], string> = {
   assignment: "Assignment",
   test: "Test",
   other: "Other",
+};
+
+const WORK_STATUS_LABEL: Record<WorkStatus, string> = {
+  todo: "To Do",
+  in_progress: "In Prog",
+  submitted: "Submitted",
+  graded: "Graded",
+};
+
+const WORK_STATUS_CLASS: Record<WorkStatus, string> = {
+  todo: "border-[1.5px] border-[var(--win-dark)] bg-[var(--win-face-alt)] text-muted-foreground",
+  in_progress: "win-pill-warn",
+  submitted: "border-[1.5px] border-[var(--win-dark)] bg-accent text-accent-foreground",
+  graded: "win-pill-success",
+};
+
+const NEXT_WORK_STATUS: Record<WorkStatus, WorkStatus> = {
+  todo: "in_progress",
+  in_progress: "submitted",
+  submitted: "todo",
+  graded: "todo",
 };
 
 const num = (v: string) => (v === "" ? null : Number(v));
@@ -154,6 +175,39 @@ export function GradeItemRow({ courseId, item, standalone, dropped = false }: Pr
           <span className="font-mono text-xs font-bold tabular-nums text-muted-foreground">
             {dueLabel(item.dueDate)}
           </span>
+        )}
+      </td>
+
+      <td className="py-3 px-2 align-middle">
+        {isEditing ? (
+          <select
+            value={item.workStatus}
+            onChange={(e) => update({ workStatus: e.target.value as WorkStatus })}
+            aria-label="Work status"
+            className="win-input w-full min-w-[7rem] text-xs font-bold uppercase"
+          >
+            <option value="todo">To Do</option>
+            <option value="in_progress">In Prog</option>
+            <option value="submitted">Submitted</option>
+            <option value="graded">Graded</option>
+          </select>
+        ) : item.score !== null && item.workStatus === "graded" ? (
+          <span
+            className={`inline-block px-2 py-0.5 font-mono text-[11px] font-black uppercase ${WORK_STATUS_CLASS.graded}`}
+            title="Score entered"
+          >
+            {WORK_STATUS_LABEL.graded}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => update({ workStatus: NEXT_WORK_STATUS[item.workStatus] })}
+            aria-label={`Status: ${WORK_STATUS_LABEL[item.workStatus]}. Click to cycle status`}
+            title="Click to cycle status"
+            className={`inline-block cursor-pointer px-2 py-0.5 font-mono text-[11px] font-black uppercase transition-opacity hover:opacity-85 ${WORK_STATUS_CLASS[item.workStatus]}`}
+          >
+            {WORK_STATUS_LABEL[item.workStatus]}
+          </button>
         )}
       </td>
 
