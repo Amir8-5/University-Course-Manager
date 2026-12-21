@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 type Props = {
+  id?: string;
   value: string | number;
   onValueChange: (value: string) => void;
   min?: number;
@@ -37,6 +38,7 @@ function roundToStep(n: number, step: number): number {
  * Classic Windows 98 beveled numeric input with custom stacked ▲ / ▼ stepper arrows.
  */
 export function WinNumberInput({
+  id,
   value,
   onValueChange,
   min,
@@ -72,6 +74,7 @@ export function WinNumberInput({
       title={title}
     >
       <input
+        id={id}
         type="number"
         min={min}
         max={max}

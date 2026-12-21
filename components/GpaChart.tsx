@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Course } from "@/lib/types";
-import type { GradeRow } from "@/lib/gpa-scales";
+import { isPercentageScale, type GpaScaleType, type GradeRow } from "@/lib/gpa-scales";
 import { getCourseGradePercent, percentToGpaPoints } from "@/lib/grades";
 import { courseColors } from "@/lib/course-colors";
 
@@ -11,10 +11,12 @@ type Props = {
   gpa: number | null;
   maxGpa?: number;
   grades?: GradeRow[];
+  scaleType?: GpaScaleType;
 };
 
-export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
+export function GpaChart({ courses, gpa, maxGpa = 4.0, grades, scaleType }: Props) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const percentage = scaleType ? isPercentageScale(scaleType) : false;
 
   const contributions = useMemo(() => {
     const validCourses = courses.filter(
@@ -36,8 +38,8 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
 
     return validCourses.map((c) => {
       const avg = getCourseGradePercent(c) as number;
-      const pts = percentToGpaPoints(avg, grades);
-      const contribution = (pts * c.creditHours) / totalCredits;
+      const value = percentage ? avg : percentToGpaPoints(avg, grades);
+      const contribution = (value * c.creditHours) / totalCredits;
       const chartColor = colors.get(c.id)!;
       const label =
         c.status === "completed" ? `${c.title} (completed)` : c.title;
@@ -48,7 +50,7 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
         chartColor,
       };
     });
-  }, [courses, grades]);
+  }, [courses, grades, percentage]);
 
   if (contributions.length === 0) {
     return (
@@ -89,7 +91,11 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
           viewBox={`0 0 ${size} ${size}`}
           className="-rotate-90"
           role="img"
-          aria-label={`Cumulative GPA ${(gpa ?? 0).toFixed(2)} out of ${maxGpa.toFixed(1)} across ${contributions.length} courses`}
+          aria-label={
+            percentage
+              ? `Average ${(gpa ?? 0).toFixed(1)}% across ${contributions.length} courses`
+              : `Cumulative GPA ${(gpa ?? 0).toFixed(2)} out of ${maxGpa.toFixed(1)} across ${contributions.length} courses`
+          }
         >
           <circle
             cx={size / 2}
@@ -117,7 +123,11 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
                 strokeDashoffset={-offset}
                 tabIndex={0}
                 role="button"
-                aria-label={`${c.label}: contributes ${c.contribution.toFixed(2)} GPA points`}
+                aria-label={
+                  percentage
+                    ? `${c.label}: contributes ${c.contribution.toFixed(1)}%`
+                    : `${c.label}: contributes ${c.contribution.toFixed(2)} GPA points`
+                }
                 className="cursor-pointer transition-all duration-200 ease-out outline-none focus-visible:stroke-[32px]"
                 onMouseEnter={() => setActiveId(c.id)}
                 onMouseLeave={() => setActiveId(null)}
@@ -138,16 +148,20 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
                 {activeItem.label}
               </p>
               <p className="font-mono text-xs font-bold tabular-nums text-primary">
-                +{activeItem.contribution.toFixed(2)} GPA
+                {percentage
+                  ? `+${activeItem.contribution.toFixed(1)}%`
+                  : `+${activeItem.contribution.toFixed(2)} GPA`}
               </p>
             </div>
           ) : (
             <>
               <span className="font-mono text-4xl font-black tabular-nums text-foreground">
-                {(gpa ?? 0).toFixed(2)}
+                {percentage
+                  ? `${(gpa ?? 0).toFixed(1)}%`
+                  : (gpa ?? 0).toFixed(2)}
               </span>
               <span className="mt-0.5 font-mono text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground">
-                GPA / {maxGpa.toFixed(1)}
+                {percentage ? "AVG / 100%" : `GPA / ${maxGpa.toFixed(1)}`}
               </span>
             </>
           )}
@@ -184,7 +198,9 @@ export function GpaChart({ courses, gpa, maxGpa = 4.0, grades }: Props) {
                   <span className="truncate font-bold">{c.label}</span>
                 </span>
                 <span className="font-mono font-bold tabular-nums shrink-0">
-                  +{c.contribution.toFixed(2)}
+                  {percentage
+                    ? `+${c.contribution.toFixed(1)}%`
+                    : `+${c.contribution.toFixed(2)}`}
                 </span>
               </button>
             </li>

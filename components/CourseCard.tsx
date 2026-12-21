@@ -20,8 +20,28 @@ export function CourseCard({
   const avgLabel = avg === null ? "—" : `${avg.toFixed(2)}%`;
   const removeCourse = useCoursesStore((s) => s.removeCourse);
   const stripColor =
-    course.status === "completed" ? COMPLETED_COLOR : color ?? "#000080";
+    course.status === "completed" || course.status === "planned"
+      ? COMPLETED_COLOR
+      : color ?? "#000080";
   const clampedPct = avg === null ? 0 : Math.max(0, Math.min(100, avg));
+  const codeFallback =
+    course.status === "completed"
+      ? "ARCHIVE"
+      : course.status === "planned"
+        ? "PLANNED"
+        : "ACTIVE";
+  const statusLabel =
+    course.status === "completed"
+      ? "Completed"
+      : course.status === "planned"
+        ? "Planned"
+        : "In progress";
+  const gradeHeader =
+    course.status === "completed"
+      ? "Final"
+      : course.status === "planned"
+        ? "Planned"
+        : "Average";
 
   const handleDelete = () => {
     if (window.confirm(`Delete ${course.title} and all its grades?`)) {
@@ -38,10 +58,17 @@ export function CourseCard({
         className="flex items-center justify-between gap-2 border-b-2 border-[var(--win-dark)] px-3 py-1.5"
         style={{ backgroundColor: stripColor }}
       >
-        <span className="truncate bg-[var(--win-well)] px-1.5 py-0.5 font-mono text-[11px] font-extrabold uppercase text-foreground border border-[var(--win-dark)]">
-          {course.code || (course.status === "completed" ? "ARCHIVE" : "ACTIVE")}
-        </span>
-        <span className="bg-[var(--win-well)] px-1.5 py-0.5 font-mono text-[11px] font-extrabold uppercase text-foreground border border-[var(--win-dark)]">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate bg-[var(--win-well)] px-1.5 py-0.5 font-mono text-[11px] font-extrabold uppercase text-foreground border border-[var(--win-dark)]">
+            {course.code || codeFallback}
+          </span>
+          {course.term ? (
+            <span className="shrink-0 bg-[var(--win-well)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-muted-foreground border border-[var(--win-dark)]">
+              {course.term}
+            </span>
+          ) : null}
+        </div>
+        <span className="shrink-0 bg-[var(--win-well)] px-1.5 py-0.5 font-mono text-[11px] font-extrabold uppercase text-foreground border border-[var(--win-dark)]">
           {course.creditHours} CR
         </span>
       </div>
@@ -59,14 +86,14 @@ export function CourseCard({
               </Link>
             </h3>
             <p className="mt-1 text-xs font-semibold text-muted-foreground">
-              {course.status === "completed" ? "Completed" : "In progress"}
+              {statusLabel}
               {course.passFail ? " · Pass/Fail" : ""}
             </p>
           </div>
 
           <div className="shrink-0 text-right">
             <p className="font-mono text-[11px] font-bold uppercase text-muted-foreground">
-              {course.status === "completed" ? "Final" : "Average"}
+              {gradeHeader}
             </p>
             <div className="mt-0.5 flex items-baseline justify-end gap-1.5">
               <span className="font-mono text-lg font-black tabular-nums text-foreground">

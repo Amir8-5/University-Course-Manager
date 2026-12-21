@@ -7,12 +7,14 @@ import {
   CalendarPlus,
   FolderPlus,
   FilePlus2,
+  Play,
   SlidersHorizontal,
   Trash2,
   AlertTriangle,
   Award,
   Table2,
 } from "lucide-react";
+import type { CourseStatus } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
 import { useGpaScaleStore } from "@/lib/gpa-store";
 import {
@@ -35,6 +37,8 @@ import {
   useWindowMoveControls,
   type WindowBoardItem,
 } from "./DraggableWindowBoard";
+import { CreditHoursInput } from "./CreditHoursInput";
+import { TermPicker } from "./TermPicker";
 import { WinNumberInput } from "./WinNumberInput";
 import CourseLoading from "@/app/course/[id]/loading";
 import type { EventAttributes } from "ics";
@@ -91,7 +95,7 @@ export function CourseDetail({ courseId }: Props) {
 
   const displayPercent = getCourseGradePercent(course);
   const result = gradeCourseModel(course);
-  const avg = course.status === "in_progress" ? result.grade : displayPercent;
+  const avg = course.status === "completed" ? displayPercent : result.grade;
   const ahead = course.status === "in_progress" ? schemeAheadModel(course) : null;
   const standaloneItems = course.items.filter((i) => isStandalone(i, course.grading));
   const categoryResults = new Map(result.scheme.categories.map((r) => [r.categoryId, r]));
@@ -211,17 +215,18 @@ export function CourseDetail({ courseId }: Props) {
                   value={course.status}
                   onChange={(e) =>
                     updateCourseMeta(course.id, {
-                      status: e.target.value as "completed" | "in_progress",
+                      status: e.target.value as CourseStatus,
                     })
                   }
                   className="win-input mt-1 block w-full"
                 >
                   <option value="in_progress">In progress</option>
+                  <option value="planned">Planned</option>
                   <option value="completed">Completed</option>
                 </select>
               </label>
 
-              <label className="block sm:col-span-1 lg:col-span-2">
+              <label className="block sm:col-span-1 lg:col-span-1">
                 <span className="block text-xs font-black uppercase tracking-wider text-foreground">
                   Code
                 </span>
@@ -233,24 +238,39 @@ export function CourseDetail({ courseId }: Props) {
                 />
               </label>
 
-              <label className="block">
+              <div className="block sm:col-span-1 lg:col-span-1">
                 <span className="block text-xs font-black uppercase tracking-wider text-foreground">
-                  Credit hours
+                  Term
                 </span>
-                <select
-                  value={course.creditHours}
-                  onChange={(e) => {
-                    const n = parseFloat(e.target.value);
-                    updateCourseMeta(course.id, {
-                      creditHours: Number.isFinite(n) ? n : 0,
-                    });
-                  }}
-                  className="win-input mt-1 block w-full font-mono tabular-nums"
+                <div className="mt-1">
+                  <TermPicker
+                    value={course.term}
+                    onChange={(term) => updateCourseMeta(course.id, { term })}
+                    ariaLabelPrefix="Course term"
+                  />
+                </div>
+              </div>
+
+              <div className="block sm:col-span-2 lg:col-span-1">
+                <label
+                  htmlFor="course-credit-hours"
+                  className="block text-xs font-black uppercase tracking-wider text-foreground"
                 >
-                  <option value="0.5">0.5</option>
-                  <option value="1">1</option>
-                </select>
-              </label>
+                  Credit hours
+                </label>
+                <div className="mt-1">
+                  <CreditHoursInput
+                    id="course-credit-hours"
+                    value={course.creditHours}
+                    onChange={(next) => {
+                      const n = parseFloat(next);
+                      if (Number.isFinite(n)) {
+                        updateCourseMeta(course.id, { creditHours: n });
+                      }
+                    }}
+                  />
+                </div>
+              </div>
 
               <div className="flex items-end">
                 <label className="win-panel flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-xs font-bold uppercase text-foreground">
@@ -504,39 +524,57 @@ export function CourseDetail({ courseId }: Props) {
 
   return (
     <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 space-y-5">
-      {course.status === "in_progress" ? (
-        <div className="win-window-sm flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-base font-black uppercase tracking-wider text-foreground">
-              Workspace Toolbar
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Drag any window title bar (or use ▲ / ▼) to rearrange windows like sticky cards.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <SyllabusImportDialog
-              courseId={course.id}
-              existingItemCount={course.items.length}
-            />
-            <button
-              type="button"
-              onClick={() => addCategory(course.id)}
-              title="A group of items sharing one weight, like Quizzes (10%)"
-              className="win-btn"
+      {course.status === "in_progress" || course.status === "planned" ? (
+        <div className="win-window-sm space-y-3 p-3.5">
+          {course.status === "planned" ? (
+            <div
+              className="win-well flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-foreground"
+              role="status"
             >
-              <FolderPlus className="h-4 w-4" aria-hidden="true" />
-              Add category
-            </button>
-            <button
-              type="button"
-              onClick={() => addGradeItem(course.id, "assignment")}
-              title="An item with its own weight, like a Final exam (40%)"
-              className="win-btn win-btn-primary"
-            >
-              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-              Add single item
-            </button>
+              <span>Planned course — excluded from GPA until started</span>
+              <button
+                type="button"
+                onClick={() => updateCourseMeta(course.id, { status: "in_progress" })}
+                className="win-btn win-btn-primary px-2.5 py-1 text-xs"
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                Start course
+              </button>
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="text-base font-black uppercase tracking-wider text-foreground">
+                Workspace Toolbar
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Drag any window title bar (or use ▲ / ▼) to rearrange windows like sticky cards.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SyllabusImportDialog
+                courseId={course.id}
+                existingItemCount={course.items.length}
+              />
+              <button
+                type="button"
+                onClick={() => addCategory(course.id)}
+                title="A group of items sharing one weight, like Quizzes (10%)"
+                className="win-btn"
+              >
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                Add category
+              </button>
+              <button
+                type="button"
+                onClick={() => addGradeItem(course.id, "assignment")}
+                title="An item with its own weight, like a Final exam (40%)"
+                className="win-btn win-btn-primary"
+              >
+                <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                Add single item
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
