@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Monitor } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { SaveIndicator } from "./SaveIndicator";
+import { CommandPalette } from "./CommandPalette";
 import { auth } from "@clerk/nextjs/server";
 import { UserButton } from "@clerk/nextjs";
 import { SignInModalButton } from "./SignInModalButton";
@@ -38,6 +39,7 @@ export async function SiteHeader() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <SaveIndicator />
+          <CommandPalette />
           <ThemeToggle />
           {userId ? (
             <div className="win-status-pane py-0.5 px-1.5">
