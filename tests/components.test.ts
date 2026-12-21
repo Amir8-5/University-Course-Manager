@@ -11,6 +11,12 @@ vi.mock("@/app/actions/db", () => ({
   deleteTaskAction: vi.fn(async () => {}),
 }));
 
+vi.mock("@/app/actions/calendar", () => ({
+  getOrCreateCalendarTokenAction: vi.fn(async () => "a".repeat(48)),
+  rotateCalendarTokenAction: vi.fn(async () => "b".repeat(48)),
+  fetchRemoteIcsAction: vi.fn(async () => ({ text: "" })),
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
@@ -47,6 +53,7 @@ vi.mock("@/lib/task-store", async (importOriginal) => {
 });
 
 import { ActionHub } from "@/components/ActionHub";
+import { CalendarSyncDialog } from "@/components/CalendarSyncDialog";
 import { CategorySection } from "@/components/CategorySection";
 import { CourseCard } from "@/components/CourseCard";
 import { CourseDetail } from "@/components/CourseDetail";
@@ -503,5 +510,41 @@ describe("ActionHub", () => {
     expect(html).toContain("Quiz 1");
     expect(html).toContain("Read Chapter 7");
     expect(html).toContain("Prefill date in quick-add");
+  });
+});
+
+describe("CalendarSyncDialog", () => {
+  it("renders export tab for guests with download button and sign-in note for live feed", () => {
+    mockCoursesState({ loadStatus: "ready", storage: "browser", courses: [] });
+    mockTasksState({ tasks: [] });
+
+    const html = text(
+      renderToStaticMarkup(createElement(CalendarSyncDialog, { defaultOpen: true, defaultTab: "export" })),
+    );
+
+    expect(html).toContain("Calendar Sync");
+    expect(html).toContain("CALENDAR_SYNC.EXE");
+    expect(html).toContain("Download all deadlines (.ics)");
+    expect(html).toContain("Sign in to unlock a live auto-updating calendar subscription link");
+  });
+
+  it("renders live subscription controls for signed-in accounts and import tab inputs", () => {
+    mockCoursesState({ loadStatus: "ready", storage: "account", courses: [] });
+    mockTasksState({ tasks: [] });
+
+    const exportHtml = text(
+      renderToStaticMarkup(createElement(CalendarSyncDialog, { defaultOpen: true, defaultTab: "export" })),
+    );
+    expect(exportHtml).toContain("Copy link");
+    expect(exportHtml).toContain("Regenerate link");
+
+    const importRaw = renderToStaticMarkup(
+      createElement(CalendarSyncDialog, { defaultOpen: true, defaultTab: "import" }),
+    );
+    const importHtml = text(importRaw);
+    expect(importHtml).toContain("Upload .ics File");
+    expect(importHtml).toContain("Fetch from LMS Calendar URL");
+    expect(importRaw).toContain('accept=".ics,text/calendar"');
+    expect(importRaw).toContain('aria-label="LMS calendar URL"');
   });
 });

@@ -10,6 +10,7 @@ import { isPercentageScale, maxGpaForScale } from "@/lib/gpa-scales";
 import { compareTermsDesc, uniqueTerms } from "@/lib/terms";
 import { ActionHub } from "./ActionHub";
 import { AddCourseDialog } from "./AddCourseDialog";
+import { CalendarSyncDialog } from "./CalendarSyncDialog";
 import { CourseCard } from "./CourseCard";
 import { GpaChart } from "./GpaChart";
 import { GpaScaleManager } from "./GpaScaleManager";
@@ -243,7 +244,7 @@ export function Dashboard() {
     },
     {
       id: "action-hub",
-      render: () => <ActionHub />,
+      render: () => <ActionHub toolbarExtra={<CalendarSyncDialog />} />,
     },
     {
       id: "courses-explorer",
