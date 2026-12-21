@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { flushPendingSaves, hasPendingSaves, setRepository, useCoursesStore } from "@/lib/store";
+import { flushPendingTaskSaves, hasPendingTaskSaves, useTasksStore } from "@/lib/task-store";
 import { defaultsForScale, useGpaScaleStore } from "@/lib/gpa-store";
 import { accountRepository } from "@/lib/repository";
 import { createBrowserRepository } from "@/lib/browser-repository";
@@ -33,12 +34,13 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
     let cancelled = false;
     void (async () => {
       // Edits still waiting to save go where they were made before the repository changes.
-      await flushPendingSaves().catch(() => {});
+      await Promise.all([flushPendingSaves(), flushPendingTaskSaves()]).catch(() => {});
       if (cancelled) return;
 
       if (owner === "visitor") {
         setRepository(accountRepository);
         useCoursesStore.getState().reset();
+        useTasksStore.getState().reset();
         useGpaScaleStore.setState(defaultScale());
         return;
       }
@@ -46,10 +48,12 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
       const repository = owner === "guest" ? createBrowserRepository(window.localStorage) : accountRepository;
       setRepository(repository);
       useCoursesStore.getState().startLoading(owner);
+      useTasksStore.getState().reset();
       try {
-        const { courses, gpaScale, problem } = await repository.load();
+        const { courses, gpaScale, tasks, problem } = await repository.load();
         if (cancelled) return;
         useCoursesStore.getState().hydrate(courses, problem);
+        useTasksStore.getState().hydrate(tasks);
         useGpaScaleStore.setState(
           gpaScale
             ? {
@@ -75,11 +79,15 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
   // Push debounced edits out before the tab is hidden or closed, and warn if some are still in flight.
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") void flushPendingSaves();
+      if (document.visibilityState === "hidden") {
+        void flushPendingSaves();
+        void flushPendingTaskSaves();
+      }
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!hasPendingSaves()) return;
+      if (!hasPendingSaves() && !hasPendingTaskSaves()) return;
       void flushPendingSaves();
+      void flushPendingTaskSaves();
       e.preventDefault();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);

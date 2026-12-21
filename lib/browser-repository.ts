@@ -5,8 +5,8 @@
  */
 import type { GpaScaleConfig } from "./gpa-scales";
 import type { Repository, StoredData } from "./repository";
-import type { Course } from "./types";
-import { CourseSchema, GpaScaleSchema } from "./validation";
+import type { Course, StudentTask } from "./types";
+import { CourseSchema, GpaScaleSchema, StudentTaskSchema } from "./validation";
 
 export const GUEST_STORAGE_KEY = "cm-guest-v1";
 /** Where data that couldn't be read is kept before the key is written over. */
@@ -14,9 +14,9 @@ export const UNREADABLE_KEY = `${GUEST_STORAGE_KEY}-unreadable`;
 
 const VERSION = 1;
 
-type Saved = { version: typeof VERSION; courses: unknown[]; gpaScale: unknown };
+type Saved = { version: typeof VERSION; courses: unknown[]; gpaScale: unknown; tasks?: unknown[] };
 
-const empty = (): Saved => ({ version: VERSION, courses: [], gpaScale: null });
+const empty = (): Saved => ({ version: VERSION, courses: [], gpaScale: null, tasks: [] });
 
 const SAVE_FAILED =
   "Couldn't save in this browser. Its storage may be full, or turned off in private browsing.";
@@ -28,7 +28,12 @@ function read(storage: Storage): Saved | null | "unreadable" {
   try {
     const data = JSON.parse(raw);
     if (data && data.version === VERSION && Array.isArray(data.courses)) {
-      return { version: VERSION, courses: data.courses, gpaScale: data.gpaScale ?? null };
+      return {
+        version: VERSION,
+        courses: data.courses,
+        gpaScale: data.gpaScale ?? null,
+        tasks: Array.isArray(data.tasks) ? data.tasks : [],
+      };
     }
   } catch {
     // Falls through to "unreadable".
@@ -59,9 +64,9 @@ export function createBrowserRepository(storage: Storage): Repository {
 
     async load(): Promise<StoredData> {
       const saved = read(storage);
-      if (saved === null) return { courses: [], gpaScale: null, problem: null };
+      if (saved === null) return { courses: [], gpaScale: null, tasks: [], problem: null };
       if (saved === "unreadable") {
-        return { courses: [], gpaScale: null, problem: "The courses saved in this browser couldn't be read." };
+        return { courses: [], gpaScale: null, tasks: [], problem: "The courses saved in this browser couldn't be read." };
       }
 
       const courses: Course[] = [];
@@ -71,10 +76,18 @@ export function createBrowserRepository(storage: Storage): Repository {
         if (parsed.success) courses.push(parsed.data);
         else skipped += 1;
       }
+
+      const tasks: StudentTask[] = [];
+      for (const raw of saved.tasks ?? []) {
+        const parsed = StudentTaskSchema.safeParse(raw);
+        if (parsed.success) tasks.push(parsed.data);
+      }
+
       const scale = GpaScaleSchema.safeParse(saved.gpaScale);
       return {
         courses,
         gpaScale: scale.success ? scale.data : null,
+        tasks,
         problem:
           skipped === 0
             ? null
@@ -95,11 +108,37 @@ export function createBrowserRepository(storage: Storage): Repository {
     },
 
     async deleteCourse(id: string) {
-      update((saved) => ({ ...saved, courses: saved.courses.filter((raw) => idOf(raw) !== id) }));
+      update((saved) => ({
+        ...saved,
+        courses: saved.courses.filter((raw) => idOf(raw) !== id),
+        tasks: (saved.tasks ?? []).map((raw) =>
+          raw && typeof raw === "object" && (raw as { courseId?: unknown }).courseId === id
+            ? { ...raw, courseId: null }
+            : raw,
+        ),
+      }));
     },
 
     async saveGpaScale(scale: GpaScaleConfig) {
       update((saved) => ({ ...saved, gpaScale: scale }));
+    },
+
+    async saveTask(task: StudentTask) {
+      update((saved) => {
+        const current = saved.tasks ?? [];
+        const index = current.findIndex((raw) => idOf(raw) === task.id);
+        const tasks = [...current];
+        if (index === -1) tasks.push(task);
+        else tasks[index] = task;
+        return { ...saved, tasks };
+      });
+    },
+
+    async deleteTask(id: string) {
+      update((saved) => ({
+        ...saved,
+        tasks: (saved.tasks ?? []).filter((raw) => idOf(raw) !== id),
+      }));
     },
   };
 }

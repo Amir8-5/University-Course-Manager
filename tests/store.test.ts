@@ -5,6 +5,8 @@ import { makeCourse, makeItem } from "./fixtures";
 vi.mock("@/app/actions/db", () => ({
   saveCourseAction: vi.fn(async () => {}),
   deleteCourseAction: vi.fn(async () => {}),
+  saveTaskAction: vi.fn(async () => {}),
+  deleteTaskAction: vi.fn(async () => {}),
 }));
 
 import { saveCourseAction } from "@/app/actions/db";

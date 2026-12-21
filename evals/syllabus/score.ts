@@ -109,7 +109,7 @@ function itemsByComponent(imported: CourseImport, components: ExtractedComponent
     if (!category) return imported.items.filter((i) => i.categoryId === null && key(i.name) === k);
     const items = imported.items.filter((i) => i.categoryId === category.id);
     if (items.length > 0) return items;
-    const filler: GradeItem = { id: `${category.id}-filler`, kind: "other", name: "", score: null, weight: 0, categoryId: category.id, possible: null, dueDate: null };
+    const filler: GradeItem = { id: `${category.id}-filler`, kind: "other", name: "", score: null, weight: 0, categoryId: category.id, possible: null, dueDate: null, workStatus: "todo" };
     imported.items.push(filler);
     return [filler];
   });

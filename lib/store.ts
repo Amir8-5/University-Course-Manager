@@ -68,6 +68,7 @@ function newId() {
 }
 
 function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
+  const score = fields.score ?? null;
   return {
     id: newId(),
     kind: "assignment",
@@ -77,6 +78,7 @@ function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
     categoryId: null,
     possible: null,
     dueDate: null,
+    workStatus: score !== null ? "graded" : "todo",
     ...fields,
   };
 }
@@ -316,7 +318,18 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
     updateGradeItem: (courseId, itemId, patch) => {
       editInProgress(courseId, (c) => ({
         ...c,
-        items: c.items.map((item) => (item.id === itemId ? sanitizeItem({ ...item, ...patch }, c) : item)),
+        items: c.items.map((item) => {
+          if (item.id !== itemId) return item;
+          const sanitized = sanitizeItem({ ...item, ...patch }, c);
+          if (patch.score !== undefined && patch.workStatus === undefined) {
+            if (sanitized.score !== null) {
+              sanitized.workStatus = "graded";
+            } else if (item.workStatus === "graded") {
+              sanitized.workStatus = "submitted";
+            }
+          }
+          return sanitized;
+        }),
       }));
     },
 

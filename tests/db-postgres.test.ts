@@ -15,11 +15,17 @@ vi.mock("@clerk/nextjs/server", () => ({ auth: () => authMock() }));
 vi.mock("@neondatabase/serverless", async () => (await import("./pglite-neon")).neonOnPGlite());
 
 import {
+  deleteCourseAction,
+  deleteTaskAction,
   fetchCoursesAction,
   fetchGpaScaleAction,
+  fetchTasksAction,
+  loadUserDataAction,
   saveCourseAction,
   saveGpaScaleAction,
+  saveTaskAction,
 } from "@/app/actions/db";
+import type { StudentTask } from "@/lib/types";
 import { defaultsForScaleType } from "@/lib/gpa-scales";
 
 beforeEach(async () => {
@@ -31,6 +37,7 @@ beforeEach(async () => {
 async function migrate() {
   await holder.db!.exec(migration("001_grading.sql"));
   await holder.db!.exec(migration("003_generalize_core.sql"));
+  await holder.db!.exec(migration("004_tasks_and_work_status.sql"));
 }
 
 describe("001_grading migration", () => {
@@ -57,10 +64,10 @@ describe("001_grading migration", () => {
       term: null,
       grading: { categories: [], schemes: [], bonusPoints: 0 },
     });
-    expect(course.items.map((i) => [i.name, i.score, i.categoryId, i.possible, i.dueDate])).toEqual([
-      ["Midterm", 65.5, null, null, null],
-      ["A1", null, null, null, null],
-      ["Final", 72, null, null, null],
+    expect(course.items.map((i) => [i.name, i.score, i.categoryId, i.possible, i.dueDate, i.workStatus])).toEqual([
+      ["Midterm", 65.5, null, null, null, "graded"],
+      ["A1", null, null, null, null, "todo"],
+      ["Final", 72, null, null, null, "graded"],
     ]);
   });
 });
@@ -82,6 +89,7 @@ describe("003_generalize_core migration", () => {
 
     await holder.db!.exec(migration("003_generalize_core.sql"));
     await holder.db!.exec(migration("003_generalize_core.sql")); // idempotent
+    await holder.db!.exec(migration("004_tasks_and_work_status.sql"));
 
     const [legacy] = await fetchCoursesAction();
     expect(legacy.term).toBeNull();
@@ -181,5 +189,76 @@ describe("saving and loading", () => {
     const [loaded] = await fetchCoursesAction();
     expect(loaded.grading.categories).toEqual([]);
     expect(loaded.items).toHaveLength(1);
+  });
+});
+
+describe("004_tasks_and_work_status migration", () => {
+  it("is idempotent, backfills scored items to graded, and manages task ownership and course deletion", async () => {
+    const courseId = crypto.randomUUID();
+    await holder.db!.exec(migration("001_grading.sql"));
+    await holder.db!.exec(migration("003_generalize_core.sql"));
+    await holder.db!.query(
+      `INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent)
+       VALUES ($1, 'user_1', 'CSC369', 'CSC369H1', 0.5, 'in_progress', NULL)`,
+      [courseId],
+    );
+    await holder.db!.query(
+      `INSERT INTO grade_items (id, course_id, kind, name, score, weight)
+       VALUES ($1, $2, 'test', 'Midterm', 77, 25), ($3, $2, 'assignment', 'A1', NULL, 15)`,
+      [crypto.randomUUID(), courseId, crypto.randomUUID()],
+    );
+
+    await holder.db!.exec(migration("004_tasks_and_work_status.sql"));
+    await holder.db!.exec(migration("004_tasks_and_work_status.sql")); // idempotent
+
+    const [backfilled] = await fetchCoursesAction();
+    expect(backfilled.items.map((i) => [i.name, i.workStatus])).toEqual([
+      ["Midterm", "graded"],
+      ["A1", "todo"],
+    ]);
+
+    const task: StudentTask = {
+      id: crypto.randomUUID(),
+      courseId,
+      title: "Study ch 5",
+      dueDate: "2026-10-12",
+      status: "in_progress",
+      priority: "high",
+      notes: "Focus on paging",
+    };
+    const generalTask: StudentTask = {
+      id: crypto.randomUUID(),
+      courseId: null,
+      title: "Register for winter term",
+      dueDate: null,
+      status: "todo",
+      priority: "low",
+      notes: "",
+    };
+
+    await saveTaskAction(task);
+    await saveTaskAction(generalTask);
+    expect(await fetchTasksAction()).toEqual([task, generalTask]);
+
+    const loadedAll = await loadUserDataAction();
+    expect(loadedAll.tasks).toEqual([task, generalTask]);
+    expect(loadedAll.courses).toHaveLength(1);
+
+    // Another user cannot overwrite user_1's task or attach a task to user_1's course.
+    authMock.mockResolvedValue({ userId: "user_2" });
+    await expect(saveTaskAction({ ...task, title: "pwned" })).rejects.toThrow("Forbidden");
+    await expect(
+      saveTaskAction({ ...generalTask, id: crypto.randomUUID(), courseId }),
+    ).rejects.toThrow("Forbidden");
+    expect(await fetchTasksAction()).toEqual([]);
+
+    // Deleting user_1's course sets course_id to null on linked tasks instead of deleting them.
+    authMock.mockResolvedValue({ userId: "user_1" });
+    await deleteCourseAction(courseId);
+    const afterCourseDelete = await fetchTasksAction();
+    expect(afterCourseDelete.find((t) => t.id === task.id)?.courseId).toBeNull();
+
+    await deleteTaskAction(generalTask.id);
+    expect(await fetchTasksAction()).toHaveLength(1);
   });
 });
