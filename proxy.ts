@@ -7,6 +7,7 @@ const isPublicRoute = createRouteMatcher([
   '/course(.*)',
   '/sign-in(.*)',
   '/sign-up(.*)',
+  '/api/calendar/(.*)',
   '/api/webhooks(.*)',
 ])
 

@@ -46,6 +46,10 @@ type CoursesState = {
   /** Marks all in-progress courses in the given term as completed. Returns count completed. */
   completeTerm: (term: string | null) => number;
   addGradeItem: (courseId: string, kind?: GradeItemKind, categoryId?: string | null) => void;
+  addImportedGradeItem: (
+    courseId: string,
+    fields: { name: string; dueDate: string | null; kind?: GradeItemKind },
+  ) => void;
   updateGradeItem: (
     courseId: string,
     itemId: string,
@@ -312,6 +316,23 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       editInProgress(courseId, (c) => ({
         ...c,
         items: [...c.items, sanitizeItem(newItem({ kind, categoryId }), c)],
+      }));
+    },
+
+    addImportedGradeItem: (courseId, fields) => {
+      editInProgress(courseId, (c) => ({
+        ...c,
+        items: [
+          ...c.items,
+          sanitizeItem(
+            newItem({
+              name: fields.name.trim().slice(0, 255) || "Untitled item",
+              dueDate: fields.dueDate,
+              kind: fields.kind ?? "assignment",
+            }),
+            c,
+          ),
+        ],
       }));
     },
 
