@@ -5,7 +5,17 @@
 import type { Course, GradeItem } from "./types";
 
 function item(id: string, categoryId: string, name: string, score: number | null, kind: GradeItem["kind"]): GradeItem {
-  return { id, kind, name, score, weight: 0, categoryId, possible: null, dueDate: null };
+  return {
+    id,
+    kind,
+    name,
+    score,
+    weight: 0,
+    categoryId,
+    possible: null,
+    dueDate: null,
+    workStatus: score !== null ? "graded" : "todo",
+  };
 }
 
 export const SAMPLE_COURSE: Course = {

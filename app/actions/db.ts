@@ -2,9 +2,15 @@
 
 import { neon } from '@neondatabase/serverless';
 import { auth } from '@clerk/nextjs/server';
-import type { Course, GradeItem } from '@/lib/types';
+import type { Course, GradeItem, StudentTask, WorkStatus } from '@/lib/types';
 import type { GpaScaleConfig, GpaScaleType, GradeRow, PriorRecord } from '@/lib/gpa-scales';
-import { CourseSchema, GpaScaleSchema, IdSchema, parseStoredGrading } from '@/lib/validation';
+import {
+  CourseSchema,
+  GpaScaleSchema,
+  IdSchema,
+  StudentTaskSchema,
+  parseStoredGrading,
+} from '@/lib/validation';
 
 const sql = neon(process.env.UNIVERSITY_DATABASE_URL || process.env.DATABASE_URL!, {
   fetchOptions: { cache: 'no-store' },
@@ -69,7 +75,7 @@ export async function fetchCoursesAction(): Promise<Course[]> {
       sql`SELECT id, title, code, credit_hours, status, term, final_percent, pass_fail, grading
           FROM courses WHERE user_id = ${userId}`,
       sql`SELECT g.id, g.course_id, g.kind, g.name, g.score, g.weight, g.category_id, g.possible,
-                 to_char(g.due_date, 'YYYY-MM-DD') AS due_date
+                 to_char(g.due_date, 'YYYY-MM-DD') AS due_date, g.work_status
           FROM grade_items g
           JOIN courses c ON c.id = g.course_id
           WHERE c.user_id = ${userId}
@@ -90,6 +96,7 @@ export async function fetchCoursesAction(): Promise<Course[]> {
       categoryId: i.category_id,
       possible: i.possible,
       dueDate: i.due_date,
+      workStatus: (i.work_status ?? (i.score !== null ? 'graded' : 'todo')) as WorkStatus,
     });
     itemsByCourse.set(i.course_id, list);
   }
@@ -108,13 +115,77 @@ export async function fetchCoursesAction(): Promise<Course[]> {
   }));
 }
 
+export async function fetchTasksAction(): Promise<StudentTask[]> {
+  const { userId } = await auth();
+  if (!userId) return [];
+
+  const rows = await sql`
+    SELECT id, course_id, title, to_char(due_date, 'YYYY-MM-DD') AS due_date,
+           status, priority, notes
+    FROM tasks
+    WHERE user_id = ${userId}
+    ORDER BY position, created_at
+  `;
+
+  return rows.map((r) => ({
+    id: r.id,
+    courseId: r.course_id,
+    title: r.title,
+    dueDate: r.due_date,
+    status: r.status,
+    priority: r.priority,
+    notes: r.notes,
+  }));
+}
+
+export async function saveTaskAction(input: StudentTask): Promise<void> {
+  const userId = await requireUserId();
+  const task = StudentTaskSchema.parse(input);
+
+  if (task.courseId !== null) {
+    const owned = await sql`
+      SELECT id FROM courses WHERE id = ${task.courseId} AND user_id = ${userId}
+    `;
+    if (owned.length === 0) throw new Error('Forbidden');
+  }
+
+  const upserted = await sql`
+    INSERT INTO tasks (id, user_id, course_id, title, due_date, status, priority, notes)
+    VALUES (${task.id}, ${userId}, ${task.courseId}, ${task.title},
+            ${task.dueDate}, ${task.status}, ${task.priority}, ${task.notes})
+    ON CONFLICT (id) DO UPDATE
+    SET course_id = EXCLUDED.course_id,
+        title = EXCLUDED.title,
+        due_date = EXCLUDED.due_date,
+        status = EXCLUDED.status,
+        priority = EXCLUDED.priority,
+        notes = EXCLUDED.notes
+    WHERE tasks.user_id = EXCLUDED.user_id
+    RETURNING id
+  `;
+
+  if (upserted.length === 0) throw new Error('Forbidden');
+}
+
+export async function deleteTaskAction(taskId: string): Promise<void> {
+  const userId = await requireUserId();
+  const id = IdSchema.parse(taskId);
+
+  await sql`DELETE FROM tasks WHERE id = ${id} AND user_id = ${userId}`;
+}
+
 /** Everything the app needs on load, in one Server Action round trip. */
 export async function loadUserDataAction(): Promise<{
   courses: Course[];
   gpaScale: GpaScaleConfig | null;
+  tasks: StudentTask[];
 }> {
-  const [courses, gpaScale] = await Promise.all([fetchCoursesAction(), fetchGpaScaleAction()]);
-  return { courses, gpaScale };
+  const [courses, gpaScale, tasks] = await Promise.all([
+    fetchCoursesAction(),
+    fetchGpaScaleAction(),
+    fetchTasksAction(),
+  ]);
+  return { courses, gpaScale, tasks };
 }
 
 /**
@@ -150,9 +221,9 @@ export async function saveCourseAction(input: Course): Promise<void> {
         USING courses c
         WHERE g.course_id = ${course.id} AND c.id = g.course_id AND c.user_id = ${userId}`,
     sql`INSERT INTO grade_items (id, course_id, kind, name, score, weight,
-                                 category_id, possible, due_date, position)
+                                 category_id, possible, due_date, work_status, position)
         SELECT t.id, c.id, t.kind, t.name, t.score, t.weight,
-               t.category_id, t.possible, t.due_date, (t.ord - 1)::int
+               t.category_id, t.possible, t.due_date, t.work_status, (t.ord - 1)::int
         FROM courses c,
              unnest(${items.map((i) => i.id)}::uuid[],
                     ${items.map((i) => i.kind)}::text[],
@@ -161,9 +232,10 @@ export async function saveCourseAction(input: Course): Promise<void> {
                     ${items.map((i) => i.weight)}::real[],
                     ${items.map((i) => i.categoryId)}::uuid[],
                     ${items.map((i) => i.possible)}::real[],
-                    ${items.map((i) => i.dueDate)}::date[])
+                    ${items.map((i) => i.dueDate)}::date[],
+                    ${items.map((i) => i.workStatus)}::text[])
                WITH ORDINALITY AS t(id, kind, name, score, weight,
-                                    category_id, possible, due_date, ord)
+                                    category_id, possible, due_date, work_status, ord)
         WHERE c.id = ${course.id} AND c.user_id = ${userId}`,
   ]);
 
