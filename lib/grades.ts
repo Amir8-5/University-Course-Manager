@@ -1,12 +1,21 @@
 import type { Course } from "./types";
-import type { GradeRow } from "./gpa-scales";
+import type { GpaScaleType, GradeRow, PriorRecord } from "./gpa-scales";
 import {
   DEFAULT_4_SCALE,
+  isPercentageScale,
   percentToGpaPointsFromScale,
   percentToLetterFromScale,
 } from "./gpa-scales";
 import { gradeCourseModel } from "./grading/course";
 import { termSummary } from "./grading/term";
+
+export type AcademicSummary = {
+  credits: number;
+  gpa: number | null;
+  averagePercent: number | null;
+  cumulativeCredits: number;
+  cumulativeGpa: number | null;
+};
 
 /**
  * Grade on the work graded so far: categories, drops, the scheme in use, bonus
@@ -16,8 +25,9 @@ export function currentGradePercent(course: Pick<Course, "grading" | "items">): 
   return gradeCourseModel(course).grade;
 }
 
-/** Final or computed course percentage for GPA and display. */
+/** Final or computed course percentage for GPA and display. Null for planned courses. */
 export function getCourseGradePercent(course: Course): number | null {
+  if (course.status === "planned") return null;
   if (course.status === "completed") {
     if (course.finalPercent === null || Number.isNaN(course.finalPercent)) {
       return null;
@@ -47,12 +57,16 @@ export function percentToLetterGrade(
   return percentToLetterFromScale(percent, grades);
 }
 
-/** Credit-weighted GPA over graded courses with credits, leaving out pass/fail courses. */
-export function gpaFromCourses(
+/** Term and optional cumulative summary, handling the 100% percentage scale. */
+export function academicSummary(
   courses: Course[],
   grades: GradeRow[] = DEFAULT_4_SCALE,
-): number | null {
-  return termSummary(
+  options?: { prior?: PriorRecord | null; scaleType?: GpaScaleType },
+): AcademicSummary {
+  const prior = options?.prior ?? null;
+  const percentage = options?.scaleType ? isPercentageScale(options.scaleType) : false;
+
+  const summary = termSummary(
     courses.map((c) => ({
       credits: c.creditHours,
       grade: getCourseGradePercent(c),
@@ -60,5 +74,42 @@ export function gpaFromCourses(
       failsCourse: courseIsFailing(c),
     })),
     grades,
-  ).gpa;
+    prior ?? undefined,
+  );
+
+  if (percentage) {
+    const termWeighted =
+      summary.averagePercent !== null ? summary.averagePercent * summary.credits : 0;
+    const cumulativeCredits = (prior?.credits ?? 0) + summary.credits;
+    const cumulativeGpa = prior
+      ? cumulativeCredits > 0
+        ? (prior.gpa * prior.credits + termWeighted) / cumulativeCredits
+        : null
+      : summary.averagePercent;
+
+    return {
+      credits: summary.credits,
+      gpa: summary.averagePercent,
+      averagePercent: summary.averagePercent,
+      cumulativeCredits,
+      cumulativeGpa,
+    };
+  }
+
+  return {
+    credits: summary.credits,
+    gpa: summary.gpa,
+    averagePercent: summary.averagePercent,
+    cumulativeCredits: summary.cumulative ? summary.cumulative.credits : summary.credits,
+    cumulativeGpa: summary.cumulative ? summary.cumulative.gpa : summary.gpa,
+  };
+}
+
+/** Credit-weighted GPA over graded courses with credits, leaving out pass/fail and planned courses. */
+export function gpaFromCourses(
+  courses: Course[],
+  grades: GradeRow[] = DEFAULT_4_SCALE,
+  scaleType?: GpaScaleType,
+): number | null {
+  return academicSummary(courses, grades, { scaleType }).gpa;
 }

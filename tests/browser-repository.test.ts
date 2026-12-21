@@ -49,13 +49,36 @@ describe("browser repository", () => {
     await repo.saveCourse(b);
     await repo.saveCourse({ ...a, title: "Machine Learning" });
     await repo.deleteCourse(b.id);
-    const scale = { scaleType: "9.0" as const, grades: defaultsForScale("9.0") };
+    const scale = {
+      scaleType: "9.0" as const,
+      grades: defaultsForScale("9.0"),
+      priorRecord: { credits: 8, gpa: 7.5 },
+    };
     await repo.saveGpaScale(scale);
 
+    const aWithTerm = { ...a, title: "Machine Learning", term: "Fall 2026" };
+    await repo.saveCourse(aWithTerm);
+
     const loaded = await createBrowserRepository(storage).load();
-    expect(loaded.courses).toEqual([{ ...a, title: "Machine Learning" }]);
+    expect(loaded.courses).toEqual([aWithTerm]);
     expect(loaded.gpaScale).toEqual(scale);
     expect(loaded.problem).toBeNull();
+  });
+
+  it("loads legacy guest payloads without term or priorRecord cleanly", async () => {
+    const storage = memoryStorage();
+    const { term: _omitTerm, ...legacyCourse } = course("CSC311");
+    void _omitTerm;
+    const legacyScale = { scaleType: "4.0" as const, grades: defaultsForScale("4.0") };
+    storage.setItem(
+      GUEST_STORAGE_KEY,
+      JSON.stringify({ version: 1, courses: [legacyCourse], gpaScale: legacyScale }),
+    );
+
+    const loaded = await createBrowserRepository(storage).load();
+    expect(loaded.problem).toBeNull();
+    expect(loaded.courses).toEqual([{ ...legacyCourse, term: null }]);
+    expect(loaded.gpaScale).toEqual({ ...legacyScale, priorRecord: null });
   });
 
   it("starts empty when nothing is saved", async () => {

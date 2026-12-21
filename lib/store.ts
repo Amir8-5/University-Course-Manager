@@ -17,6 +17,7 @@ type AddCourseInput = {
   code: string;
   creditHours: number;
   status: Course["status"];
+  term?: string | null;
   finalPercent: number | null;
 };
 
@@ -39,9 +40,11 @@ type CoursesState = {
   updateCourseMeta: (
     id: string,
     patch: Partial<
-      Pick<Course, "title" | "code" | "creditHours" | "status" | "finalPercent" | "passFail">
+      Pick<Course, "title" | "code" | "creditHours" | "status" | "term" | "finalPercent" | "passFail">
     >,
   ) => void;
+  /** Marks all in-progress courses in the given term as completed. Returns count completed. */
+  completeTerm: (term: string | null) => number;
   addGradeItem: (courseId: string, kind?: GradeItemKind, categoryId?: string | null) => void;
   updateGradeItem: (
     courseId: string,
@@ -173,10 +176,12 @@ export function hasPendingSaves() {
 export const useCoursesStore = create<CoursesState>()((set, get) => {
   const touch = (courseId: string) => saveQueue.schedule(courseId);
 
-  /** Applies an edit to an in-progress course and queues its save. */
+  /** Applies an edit to an in-progress or planned course and queues its save. */
   const editInProgress = (courseId: string, edit: (c: Course) => Course) => {
     set((s) => ({
-      courses: s.courses.map((c) => (c.id === courseId && c.status === "in_progress" ? edit(c) : c)),
+      courses: s.courses.map((c) =>
+        c.id === courseId && (c.status === "in_progress" || c.status === "planned") ? edit(c) : c,
+      ),
     }));
     touch(courseId);
   };
@@ -208,13 +213,14 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
 
     reset: () => set({ courses: [], ownerId: null, loadStatus: "ready", loadNotice: null }),
 
-    addCourse: ({ title, code, creditHours, status, finalPercent }) => {
+    addCourse: ({ title, code, creditHours, status, term, finalPercent }) => {
       const newCourse: Course = {
         id: newId(),
         title: title.trim() || "Untitled course",
         code: code.trim(),
         creditHours: Math.max(0, creditHours),
         status,
+        term: term?.trim().slice(0, 32) || null,
         finalPercent: status === "completed" ? clampPercent(finalPercent) : null,
         passFail: false,
         grading: emptyGrading(),
@@ -250,11 +256,11 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
 
           // Items are always kept: switching status only changes which grade drives the GPA.
           let finalPercent: number | null;
-          if (status === "in_progress") {
+          if (status === "in_progress" || status === "planned") {
             finalPercent = null;
           } else if (patch.finalPercent !== undefined) {
             finalPercent = clampPercent(patch.finalPercent);
-          } else if (c.status === "in_progress") {
+          } else if (c.status !== "completed") {
             finalPercent = c.finalPercent ?? suggestedFinalPercent(c);
           } else {
             finalPercent = c.finalPercent;
@@ -272,12 +278,32 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
                 ? Math.max(0, patch.creditHours)
                 : c.creditHours,
             status,
+            term: patch.term !== undefined ? patch.term?.trim().slice(0, 32) || null : c.term,
             finalPercent,
             passFail: patch.passFail ?? c.passFail,
           };
         }),
       }));
       touch(id);
+    },
+
+    completeTerm: (term) => {
+      const targets = get().courses.filter((c) => c.status === "in_progress" && c.term === term);
+      if (targets.length === 0) return 0;
+      const targetIds = new Set(targets.map((c) => c.id));
+      set((s) => ({
+        courses: s.courses.map((c) =>
+          targetIds.has(c.id)
+            ? {
+                ...c,
+                status: "completed" as const,
+                finalPercent: c.finalPercent ?? suggestedFinalPercent(c),
+              }
+            : c,
+        ),
+      }));
+      for (const id of targetIds) touch(id);
+      return targets.length;
     },
 
     addGradeItem: (courseId, kind = "assignment", categoryId = null) => {
@@ -329,19 +355,15 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
     },
 
     removeGradeItem: (courseId, itemId) => {
-      set((s) => ({
-        courses: s.courses.map((c) => {
-          if (c.id !== courseId || c.status !== "in_progress") return c;
-          const items = c.items.filter((i) => i.id !== itemId);
-          return { ...c, items, grading: pruneGrading(c.grading, items) };
-        }),
-      }));
-      touch(courseId);
+      editInProgress(courseId, (c) => {
+        const items = c.items.filter((i) => i.id !== itemId);
+        return { ...c, items, grading: pruneGrading(c.grading, items) };
+      });
     },
 
     importSyllabus: (courseId, imp, mode) => {
       const course = get().courses.find((c) => c.id === courseId);
-      if (!course || course.status !== "in_progress") return "Only courses in progress can be edited.";
+      if (!course || course.status === "completed") return "Only courses in progress can be edited.";
       const problem = importProblem(course, imp, mode);
       if (problem) return problem;
       editInProgress(courseId, (c) => ({ ...c, ...applyImport(c, imp, mode) }));

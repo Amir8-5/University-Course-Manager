@@ -29,5 +29,5 @@ export const accountRepository: Repository = {
   load: async () => ({ ...(await loadUserDataAction()), problem: null }),
   saveCourse: (course) => saveCourseAction(course),
   deleteCourse: (id) => deleteCourseAction(id),
-  saveGpaScale: (scale) => saveGpaScaleAction(scale.scaleType, scale.grades),
+  saveGpaScale: (scale) => saveGpaScaleAction(scale.scaleType, scale.grades, scale.priorRecord ?? null),
 };

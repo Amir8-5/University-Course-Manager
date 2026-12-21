@@ -14,6 +14,7 @@ export const SAMPLE_COURSE: Course = {
   code: "SMP201",
   creditHours: 0.5,
   status: "in_progress",
+  term: "Fall 2026",
   finalPercent: null,
   passFail: false,
   grading: {
@@ -44,6 +45,7 @@ function completed(id: string, code: string, title: string, finalPercent: number
     code,
     creditHours: 0.5,
     status: "completed",
+    term: "Fall 2026",
     finalPercent,
     passFail: false,
     grading: { categories: [], schemes: [], finalCategoryId: null, finalExamRule: null, bonusPoints: 0 },

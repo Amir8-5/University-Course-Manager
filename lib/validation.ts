@@ -54,7 +54,8 @@ export const CourseSchema = z
     title: z.string().max(255),
     code: z.string().max(50),
     creditHours: z.number().min(0).max(100),
-    status: z.enum(["completed", "in_progress"]),
+    status: z.enum(["completed", "in_progress", "planned"]),
+    term: z.string().trim().max(32).nullable().default(null),
     finalPercent: Percent.nullable(),
     passFail: z.boolean(),
     grading: GradingSchema,
@@ -90,16 +91,22 @@ export function parseStoredGrading(raw: unknown): CourseGrading {
   return parsed.success ? parsed.data : emptyGrading();
 }
 
+export const PriorRecordSchema = z.object({
+  credits: z.number().min(0).max(1000),
+  gpa: z.number().min(0).max(100),
+});
+
 export const GpaScaleSchema = z.object({
-  scaleType: z.enum(["4.0", "9.0"]),
+  scaleType: z.enum(["4.0", "4.0-us", "4.3", "9.0", "10.0", "12.0", "100"]),
   grades: z
     .array(
       z.object({
         letter: z.string().min(1).max(5),
         minPercent: z.number().min(0).max(100),
-        gpaPoints: z.number().min(0).max(20),
+        gpaPoints: z.number().min(0).max(100),
       }),
     )
     .min(1)
     .max(30),
+  priorRecord: PriorRecordSchema.nullable().optional().default(null),
 });

@@ -22,6 +22,7 @@ export function makeCourse(fields: Partial<Course> = {}): Course {
     code: "CSC311H1",
     creditHours: 0.5,
     status: "in_progress",
+    term: null,
     finalPercent: null,
     passFail: false,
     grading: emptyGrading(),
