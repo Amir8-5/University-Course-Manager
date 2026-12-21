@@ -48,7 +48,13 @@ type CoursesState = {
   addGradeItem: (courseId: string, kind?: GradeItemKind, categoryId?: string | null) => void;
   addImportedGradeItem: (
     courseId: string,
-    fields: { name: string; dueDate: string | null; kind?: GradeItemKind },
+    fields: {
+      name: string;
+      dueDate: string | null;
+      kind?: GradeItemKind;
+      score?: number | null;
+      possible?: number | null;
+    },
   ) => void;
   updateGradeItem: (
     courseId: string,
@@ -329,6 +335,9 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
               name: fields.name.trim().slice(0, 255) || "Untitled item",
               dueDate: fields.dueDate,
               kind: fields.kind ?? "assignment",
+              score: fields.score ?? null,
+              possible: fields.possible ?? null,
+              workStatus: fields.score != null ? "graded" : "todo",
             }),
             c,
           ),
