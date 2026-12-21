@@ -4,6 +4,9 @@ import { useCallback, useState } from "react";
 import { Plus, FolderPlus } from "lucide-react";
 import type { CourseStatus } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
+import { currentDefaultTerm } from "@/lib/terms";
+import { CreditHoursInput } from "./CreditHoursInput";
+import { TermPicker } from "./TermPicker";
 import { WinCloseButton, useEscapeKey } from "./WinChrome";
 import { WinNumberInput } from "./WinNumberInput";
 
@@ -14,6 +17,7 @@ export function AddCourseDialog() {
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
   const [credits, setCredits] = useState("1");
+  const [term, setTerm] = useState<string | null>(() => currentDefaultTerm());
   const [finalPercent, setFinalPercent] = useState("");
 
   const reset = useCallback(() => {
@@ -21,6 +25,7 @@ export function AddCourseDialog() {
     setTitle("");
     setCode("");
     setCredits("1");
+    setTerm(currentDefaultTerm());
     setFinalPercent("");
   }, []);
 
@@ -46,6 +51,7 @@ export function AddCourseDialog() {
       code,
       creditHours: Number.isFinite(n) ? n : 0,
       status,
+      term,
       finalPercent: status === "completed" ? fp : null,
     });
     close();
@@ -90,8 +96,8 @@ export function AddCourseDialog() {
                 <legend className="text-xs font-black uppercase tracking-wider text-foreground">
                   Course status
                 </legend>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="win-panel flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="win-panel flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-[11px] font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
                     <input
                       type="radio"
                       name="course-status"
@@ -101,7 +107,17 @@ export function AddCourseDialog() {
                     />
                     <span>In progress</span>
                   </label>
-                  <label className="win-panel flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
+                  <label className="win-panel flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-[11px] font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
+                    <input
+                      type="radio"
+                      name="course-status"
+                      checked={status === "planned"}
+                      onChange={() => setStatus("planned")}
+                      className="win-radio"
+                    />
+                    <span>Planned</span>
+                  </label>
+                  <label className="win-panel flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-[11px] font-extrabold uppercase text-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground">
                     <input
                       type="radio"
                       name="course-status"
@@ -154,17 +170,31 @@ export function AddCourseDialog() {
                 />
               </label>
 
-              <label className="block text-xs font-black uppercase tracking-wider text-foreground">
-                Credit hours
-                <select
-                  value={credits}
-                  onChange={(e) => setCredits(e.target.value)}
-                  className="win-input mt-1 w-full font-mono tabular-nums"
+              <div className="space-y-1">
+                <label
+                  htmlFor="add-course-credits"
+                  className="block text-xs font-black uppercase tracking-wider text-foreground"
                 >
-                  <option value="0.5">0.5</option>
-                  <option value="1">1</option>
-                </select>
-              </label>
+                  Credit hours
+                </label>
+                <CreditHoursInput
+                  id="add-course-credits"
+                  value={credits}
+                  onChange={setCredits}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <span className="block text-xs font-black uppercase tracking-wider text-foreground">
+                  Term{" "}
+                  <span className="font-semibold text-muted-foreground">(optional)</span>
+                </span>
+                <TermPicker
+                  value={term}
+                  onChange={setTerm}
+                  ariaLabelPrefix="New course term"
+                />
+              </div>
 
               <div className="mt-2 flex justify-end gap-2.5 border-t-2 border-[var(--win-shadow)] pt-4">
                 <button type="button" onClick={close} className="win-btn">
