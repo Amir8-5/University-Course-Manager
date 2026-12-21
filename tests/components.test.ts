@@ -37,6 +37,16 @@ vi.mock("@/lib/store", async (importOriginal) => {
   return { ...actual, useCoursesStore: Object.assign(hook, actual.useCoursesStore) };
 });
 
+vi.mock("@/lib/task-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/task-store")>();
+  const hook = <T,>(selector?: (s: ReturnType<typeof actual.useTasksStore.getState>) => T) => {
+    const state = actual.useTasksStore.getState();
+    return selector ? selector(state) : state;
+  };
+  return { ...actual, useTasksStore: Object.assign(hook, actual.useTasksStore) };
+});
+
+import { ActionHub } from "@/components/ActionHub";
 import { CategorySection } from "@/components/CategorySection";
 import { CourseCard } from "@/components/CourseCard";
 import { CourseDetail } from "@/components/CourseDetail";
@@ -51,6 +61,8 @@ import { WhatDoINeed } from "@/components/WhatDoINeed";
 import { DEFAULT_100_SCALE, DEFAULT_4_SCALE, GPA_SCALE_PRESETS } from "@/lib/gpa-scales";
 import { useGpaScaleStore } from "@/lib/gpa-store";
 import { useCoursesStore } from "@/lib/store";
+import { useTasksStore } from "@/lib/task-store";
+import { toIsoDate } from "@/lib/action-hub";
 import { gradeCourseModel, schemeAheadModel } from "@/lib/grading/course";
 import { makeCourse, makeItem } from "./fixtures";
 
@@ -60,6 +72,10 @@ function mockGpaState(patch: Partial<ReturnType<typeof useGpaScaleStore.getState
 
 function mockCoursesState(patch: Partial<ReturnType<typeof useCoursesStore.getState>>) {
   useCoursesStore.setState(patch);
+}
+
+function mockTasksState(patch: Partial<ReturnType<typeof useTasksStore.getState>>) {
+  useTasksStore.setState(patch);
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -99,6 +115,27 @@ describe("GradeItemRow", () => {
     expect(render(true)).toMatch(/Test Final exam 72\.00% 40\.00% Dec 15/);
     expect(render(false)).toMatch(/Final exam 72\.00% Dec 15/);
     expect(render(false)).not.toContain("40.00%");
+  });
+
+  it("shows clickable status pills for ungraded items and Graded when scored", () => {
+    const renderRaw = (item: ReturnType<typeof makeItem>) =>
+      renderToStaticMarkup(
+        createElement("table", null, createElement("tbody", null, createElement(GradeItemRow, { courseId: "c", item, standalone: false }))),
+      );
+
+    const todoHtml = renderRaw(makeItem({ name: "Essay", score: null, workStatus: "todo" }));
+    expect(text(todoHtml)).toContain("To Do");
+    expect(todoHtml).toContain("Click to cycle status");
+
+    const inProgHtml = renderRaw(makeItem({ name: "Lab 2", score: null, workStatus: "in_progress" }));
+    expect(text(inProgHtml)).toContain("In Prog");
+
+    const submittedHtml = renderRaw(makeItem({ name: "Proposal", score: null, workStatus: "submitted" }));
+    expect(text(submittedHtml)).toContain("Submitted");
+
+    const gradedHtml = renderRaw(makeItem({ name: "Midterm", score: 88, workStatus: "graded" }));
+    expect(text(gradedHtml)).toContain("Graded");
+    expect(gradedHtml).not.toContain("Click to cycle status");
   });
 });
 
@@ -335,6 +372,7 @@ describe("Dashboard", () => {
     const html = text(renderToStaticMarkup(createElement(Dashboard)));
 
     expect(html).toContain("All Terms");
+    expect(html).toContain("ACTION_HUB.EXE");
     expect(html).toContain("Winter 2027");
     expect(html).toContain("Fall 2026");
     expect(html).toContain("Unassigned");
@@ -369,5 +407,101 @@ describe("CourseDetail", () => {
     expect(rawHtml).toContain('aria-label="Quick credit presets"');
     expect(html).toContain("Add category");
     expect(html).toContain("Add single item");
+  });
+});
+
+describe("ActionHub", () => {
+  function seedHub() {
+    const today = toIsoDate();
+    const yesterdayDate = new Date();
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterday = toIsoDate(yesterdayDate);
+
+    const course = makeCourse({
+      title: "Operating Systems",
+      code: "CSC369",
+      status: "in_progress",
+      items: [
+        makeItem({ name: "A1 Virtual Mem", weight: 15, dueDate: yesterday, workStatus: "todo" }),
+        makeItem({ name: "Quiz 1", weight: 5, dueDate: today, workStatus: "in_progress" }),
+        makeItem({ name: "Survey", weight: 1, dueDate: today, score: 100, workStatus: "graded" }),
+      ],
+    });
+    mockCoursesState({ loadStatus: "ready", courses: [course] });
+    mockTasksState({
+      tasks: [
+        {
+          id: crypto.randomUUID(),
+          courseId: course.id,
+          title: "Read Chapter 7",
+          dueDate: today,
+          status: "todo",
+          priority: "high",
+          notes: "",
+        },
+        {
+          id: crypto.randomUUID(),
+          courseId: null,
+          title: "Email TA",
+          dueDate: null,
+          status: "done",
+          priority: "low",
+          notes: "",
+        },
+      ],
+    });
+    return { today };
+  }
+
+  it("renders upcoming list view with buckets, weights, priorities, status bar, and toolbarExtra", () => {
+    seedHub();
+    const rawHtml = renderToStaticMarkup(
+      createElement(ActionHub, {
+        defaultView: "list",
+        toolbarExtra: createElement("button", { type: "button" }, "Sync Calendar"),
+      }),
+    );
+    const html = text(rawHtml);
+
+    expect(html).toContain("ACTION_HUB.EXE — DEADLINES &amp; TASKS");
+    expect(html).toContain("Overdue");
+    expect(html).toContain("A1 Virtual Mem");
+    expect(html).toContain("15%");
+    expect(html).toContain("Today");
+    expect(html).toContain("Read Chapter 7");
+    expect(html).toContain("HIGH");
+    expect(html).not.toContain("Email TA"); // done hidden by default
+    expect(html).toContain("Sync Calendar");
+    expect(html).toContain("OPEN: 3");
+    expect(html).toContain("OVERDUE: 1");
+    expect(html).toContain("THIS WEEK: 2");
+  });
+
+  it("renders kanban board view with all 3 columns and move controls", () => {
+    seedHub();
+    const rawHtml = renderToStaticMarkup(createElement(ActionHub, { defaultView: "board" }));
+    const html = text(rawHtml);
+
+    expect(html).toContain("To Do");
+    expect(html).toContain("In Progress");
+    expect(html).toContain("Done / Submitted");
+    expect(html).toContain("A1 Virtual Mem");
+    expect(html).toContain("Quiz 1");
+    expect(html).toContain("Email TA");
+    expect(rawHtml).toContain('aria-label="Move A1 Virtual Mem to In Progress"');
+    expect(rawHtml).toContain('aria-label="Move Quiz 1 to To Do"');
+  });
+
+  it("renders calendar view with weekday headers, day items, and quick-add prefill", () => {
+    const { today } = seedHub();
+    const rawHtml = renderToStaticMarkup(createElement(ActionHub, { defaultView: "calendar" }));
+    const html = text(rawHtml);
+
+    expect(html).toContain("Sun");
+    expect(html).toContain("Sat");
+    expect(html).toContain(`Due on ${today}`);
+    expect(html).toContain("Quiz 1");
+    expect(html).toContain("Read Chapter 7");
+    expect(html).toContain("Prefill date in quick-add");
   });
 });

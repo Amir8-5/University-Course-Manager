@@ -403,13 +403,14 @@ export function CourseDetail({ courseId }: Props) {
                       <th className="px-3 py-2.5">Score</th>
                       <th className="px-3 py-2.5">Weight (%)</th>
                       <th className="px-3 py-2.5">Due</th>
+                      <th className="px-3 py-2.5">Status</th>
                       <th className="px-3 py-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="text-foreground">
                     {standaloneItems.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                        <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                           No items yet. Add a category (like Quizzes, 10%) or a single item (like a
                           Final exam, 40%).
                         </td>
