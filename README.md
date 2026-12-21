@@ -1,53 +1,80 @@
 # Course Manager
 
-A modern, responsive Next.js web application for college and university students to track their courses, assignments, tests, and overall GPA. This project features an automatic syllabus parser that leverages LLMs to instantly convert syllabus PDFs and text into structured grading rows.
+Track your university courses, grades and GPA, using the grading rules your syllabus actually has.
+
+**[Live demo](https://university-course-manager.vercel.app)**. Click "Try without an account" to use it as a guest.
 
 ## Features
 
-- **Dashboard & GPA Visualization**: Clean, purple-accented aesthetics with an SVG donut chart for quick GPA visualization. Follows a streamlined 0.5/1.0 credit system.
-- **Syllabus Parser**: Upload your syllabus and let **LlamaParse** and **Groq** automatically extract your grading policy and weighting—formatted accurately to two decimal places.
-- **Smart Client-Side PDF Cropping**: Rather than paying for and sending 50 pages of university policies, the app uses `pdf-lib` inside the browser to automatically crop syllabus PDFs to the first few relevant pages.
-- **Payload Compression**: Say goodbye to `403 Payload Too Large` errors! The app intercepts network fetching and uses the native `CompressionStream` to safely gzip huge syllabus documents before sending them to the backend API.
-- **Rate Limiting & Admin Fallback**: Enforces a strict 1-upload-per-day rate limit per IP to prevent LLM abuse, with a "lock" button allowing the injection of an `ADMIN_TOKEN` to perfectly bypass it for testing.
-- **Persistent Local Data**: Your classes, grades, and progress are saved locally in the browser via `zustand`. No accounts required!
+- **Real grading rules.** Weighted categories, dropped lowest scores, weights by rank, alternative weightings where the best one counts, and final exam minimums.
+- **What do I need?** Shows the average you need on the remaining work, and on the final, for every letter grade.
+- **Syllabus import.** Reads the grading scheme from a syllabus file or pasted text with an LLM, then shows a preview to check before anything is saved.
+- **GPA.** Term and cumulative GPA on a 4.0 or 9.0 scale with editable cutoffs, plus pass/fail courses.
+- **Due dates.** Export them as a calendar file.
+- **Guest mode.** Courses stay in your browser. With an account, they're saved to a database and follow you to any device. Syllabus import needs an account.
 
-## Environment Variables
+## How syllabus import works
 
-To run this application locally with the syllabus parsing features, you must create a `.env.local` file in the root of the project with the following keys:
+1. **In the browser**, a PDF can be cropped to the pages that matter (`pdf-lib`), and the upload is gzipped with the native `CompressionStream`.
+2. **On the server**, PDFs are read with `pdf-parse`. Other supported files go to LlamaParse.
+3. **The cache is checked first.** Results are keyed by a SHA-256 of the prompt version, model and syllabus text, so a syllabus someone already imported costs nothing.
+4. **A Groq model extracts the grading scheme** against a strict JSON Schema. The answer is validated with Zod, and the model gets one chance to fix an answer that doesn't match.
+5. **You review it** and choose whether to apply it to the course.
 
-```ini
-# Core LLM extraction
-GROQ_API_KEY=gsk_your_groq_api_key_here
-GROQ_MODEL=openai/gpt-oss-120b
+Each account can import 2 new syllabi a day. The limit and the cache live in Postgres. A per-user advisory lock stops two simultaneous requests from both taking the last import, and a failed import is given back.
 
-# PDF and File extraction
-LLAMA_CLOUD_API_KEY=llx-your_llamacloud_api_key_here
+## Extraction evals
 
-# Used to bypass the 1-per-day upload limit in the UI (Lock Icon)
-ADMIN_TOKEN=your_secret_admin_token
+`evals/syllabus` compares each extractor with hand-checked answers by running both through the grading engine. A case passes when the course grades agree within 0.5 points.
+
+| Extractor | Runs passed | Mean grade error |
+| --- | --- | --- |
+| v1 | 3 of 27 | 18.90 points |
+| v2 (current) | 27 of 27 | 0.00 points |
+
+That is 9 cases run 3 times each on `openai/gpt-oss-120b`. The cases were written alongside the v2 prompt, so they show that v2 handles these grading patterns, not how it does on every real syllabus. [The eval README](evals/syllabus/README.md) has the method, full results and limits.
+
+## Tech stack
+
+- **App:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
+- **Data and auth:** Neon Postgres, Clerk
+- **Syllabus import:** Groq, LlamaParse, `pdf-parse`, `pdf-lib`, Zod
+- **Testing:** Vitest, fast-check property tests for the grading engine, and PGlite to run the migrations and queries against an in-memory Postgres
+
+## Running locally
+
+You need Node.js 20 or later, a [Neon](https://neon.tech) database and a [Clerk](https://clerk.com) application.
+
+1. Install the dependencies with `npm install`.
+2. Create `.env.local` in the project root.
+
+   ```
+   # Database
+   DATABASE_URL=postgresql://...
+
+   # Clerk
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
+   CLERK_SECRET_KEY=sk_...
+
+   # Syllabus import
+   GROQ_API_KEY=gsk_...
+   GROQ_MODEL=openai/gpt-oss-120b
+   LLAMA_CLOUD_API_KEY=llx-...
+
+   # Optional. Requests with this token skip the daily import limit.
+   ADMIN_TOKEN=...
+   ```
+
+3. Apply every migration in `db/migrations` in order. See [the database README](db/README.md).
+4. Run `npm run dev` and open [http://localhost:3000](http://localhost:3000).
+
+## Checks
+
+```
+npm run lint
+npx tsc --noEmit
+npm test
+npm run eval:syllabus   # calls Groq, so it needs GROQ_API_KEY
 ```
 
-## Getting Started
-
-First, install the dependencies:
-
-```bash
-npm install
-```
-
-Then, run the development server:
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-## Tech Stack
-
-- **Framework**: [Next.js](https://nextjs.org/) (App Router)
-- **UI & Styling**: [React 19](https://react.dev/), [Tailwind CSS v4](https://tailwindcss.com/)
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **State Management**: [Zustand](https://zustand-demo.pmnd.rs/)
-- **LLM Integrations**: [Groq SDK](https://console.groq.com/), [LlamaParse](https://cloud.llamaindex.ai/)
-- **Utilities**: `pdf-lib` (Client-side PDF truncation)
+CI runs the first three on every pull request.
