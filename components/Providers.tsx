@@ -8,7 +8,11 @@ import { accountRepository } from "@/lib/repository";
 import { createBrowserRepository } from "@/lib/browser-repository";
 import { endGuestAction } from "@/app/actions/guest";
 
-const defaultScale = () => ({ scaleType: "4.0" as const, grades: defaultsForScale("4.0") });
+const defaultScale = () => ({
+  scaleType: "4.0" as const,
+  grades: defaultsForScale("4.0"),
+  priorRecord: null,
+});
 
 /**
  * Loads the courses for whoever is here: a signed-in user from their account, a
@@ -52,6 +56,7 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
                 scaleType: gpaScale.scaleType,
                 // Letter lookup walks the table top-down, so keep it sorted highest first.
                 grades: [...gpaScale.grades].sort((a, b) => b.minPercent - a.minPercent),
+                priorRecord: gpaScale.priorRecord ?? null,
               }
             : defaultScale(),
         );

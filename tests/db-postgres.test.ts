@@ -14,7 +14,13 @@ const { authMock } = vi.hoisted(() => ({ authMock: vi.fn() }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: () => authMock() }));
 vi.mock("@neondatabase/serverless", async () => (await import("./pglite-neon")).neonOnPGlite());
 
-import { fetchCoursesAction, saveCourseAction } from "@/app/actions/db";
+import {
+  fetchCoursesAction,
+  fetchGpaScaleAction,
+  saveCourseAction,
+  saveGpaScaleAction,
+} from "@/app/actions/db";
+import { defaultsForScaleType } from "@/lib/gpa-scales";
 
 beforeEach(async () => {
   holder.db = new PGlite();
@@ -24,6 +30,7 @@ beforeEach(async () => {
 
 async function migrate() {
   await holder.db!.exec(migration("001_grading.sql"));
+  await holder.db!.exec(migration("003_generalize_core.sql"));
 }
 
 describe("001_grading migration", () => {
@@ -45,12 +52,76 @@ describe("001_grading migration", () => {
     await migrate(); // safe to re-run
 
     const [course] = await fetchCoursesAction();
-    expect(course).toMatchObject({ passFail: false, grading: { categories: [], schemes: [], bonusPoints: 0 } });
+    expect(course).toMatchObject({
+      passFail: false,
+      term: null,
+      grading: { categories: [], schemes: [], bonusPoints: 0 },
+    });
     expect(course.items.map((i) => [i.name, i.score, i.categoryId, i.possible, i.dueDate])).toEqual([
       ["Midterm", 65.5, null, null, null],
       ["A1", null, null, null, null],
       ["Final", 72, null, null, null],
     ]);
+  });
+});
+
+describe("003_generalize_core migration", () => {
+  it("is idempotent, keeps legacy rows with term null, and round-trips new scales and priorRecord", async () => {
+    const legacyId = crypto.randomUUID();
+    await holder.db!.exec(migration("001_grading.sql"));
+    await holder.db!.query(
+      `INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent)
+       VALUES ($1, 'user_1', 'Legacy', 'LEG101', 0.5, 'completed', 82)`,
+      [legacyId],
+    );
+    await holder.db!.query(
+      `INSERT INTO user_settings (user_id, gpa_scale_type, gpa_grades)
+       VALUES ('user_1', '4.0', $1::jsonb)`,
+      [JSON.stringify(defaultsForScaleType("4.0"))],
+    );
+
+    await holder.db!.exec(migration("003_generalize_core.sql"));
+    await holder.db!.exec(migration("003_generalize_core.sql")); // idempotent
+
+    const [legacy] = await fetchCoursesAction();
+    expect(legacy.term).toBeNull();
+    expect(await fetchGpaScaleAction()).toEqual({
+      scaleType: "4.0",
+      grades: defaultsForScaleType("4.0"),
+      priorRecord: null,
+    });
+
+    const planned = makeCourse({ status: "planned", term: "Winter 2027", finalPercent: null });
+    await saveCourseAction(planned);
+    const loaded = await fetchCoursesAction();
+    expect(loaded.find((c) => c.id === planned.id)).toMatchObject({
+      status: "planned",
+      term: "Winter 2027",
+      finalPercent: null,
+    });
+
+    const scale12 = defaultsForScaleType("12.0");
+    await saveGpaScaleAction("12.0", scale12, { credits: 10.5, gpa: 9.8 });
+    expect(await fetchGpaScaleAction()).toEqual({
+      scaleType: "12.0",
+      grades: scale12,
+      priorRecord: { credits: 10.5, gpa: 9.8 },
+    });
+
+    const scale100 = defaultsForScaleType("100");
+    await saveGpaScaleAction("100", scale100, { credits: 5, gpa: 84.5 });
+    expect(await fetchGpaScaleAction()).toEqual({
+      scaleType: "100",
+      grades: scale100,
+      priorRecord: { credits: 5, gpa: 84.5 },
+    });
+
+    await saveGpaScaleAction("4.0-us", defaultsForScaleType("4.0-us"), null);
+    expect(await fetchGpaScaleAction()).toEqual({
+      scaleType: "4.0-us",
+      grades: defaultsForScaleType("4.0-us"),
+      priorRecord: null,
+    });
   });
 });
 

@@ -3,7 +3,7 @@
 import { neon } from '@neondatabase/serverless';
 import { auth } from '@clerk/nextjs/server';
 import type { Course, GradeItem } from '@/lib/types';
-import type { GpaScaleType, GradeRow } from '@/lib/gpa-scales';
+import type { GpaScaleConfig, GpaScaleType, GradeRow, PriorRecord } from '@/lib/gpa-scales';
 import { CourseSchema, GpaScaleSchema, IdSchema, parseStoredGrading } from '@/lib/validation';
 
 const sql = neon(process.env.UNIVERSITY_DATABASE_URL || process.env.DATABASE_URL!, {
@@ -16,29 +16,46 @@ async function requireUserId(): Promise<string> {
   return userId;
 }
 
-export async function saveGpaScaleAction(scaleType: GpaScaleType, grades: GradeRow[]) {
+export async function saveGpaScaleAction(
+  scaleType: GpaScaleType,
+  grades: GradeRow[],
+  priorRecord: PriorRecord | null = null,
+) {
   const userId = await requireUserId();
-  const scale = GpaScaleSchema.parse({ scaleType, grades });
+  const scale = GpaScaleSchema.parse({ scaleType, grades, priorRecord });
+  const priorCredits = scale.priorRecord ? scale.priorRecord.credits : null;
+  const priorGpa = scale.priorRecord ? scale.priorRecord.gpa : null;
 
   await sql`
-    INSERT INTO user_settings (user_id, gpa_scale_type, gpa_grades)
-    VALUES (${userId}, ${scale.scaleType}, ${JSON.stringify(scale.grades)}::jsonb)
+    INSERT INTO user_settings (user_id, gpa_scale_type, gpa_grades, prior_credits, prior_gpa)
+    VALUES (${userId}, ${scale.scaleType}, ${JSON.stringify(scale.grades)}::jsonb, ${priorCredits}, ${priorGpa})
     ON CONFLICT (user_id) DO UPDATE
     SET gpa_scale_type = EXCLUDED.gpa_scale_type,
-        gpa_grades = EXCLUDED.gpa_grades;
+        gpa_grades = EXCLUDED.gpa_grades,
+        prior_credits = EXCLUDED.prior_credits,
+        prior_gpa = EXCLUDED.prior_gpa;
   `;
 }
 
-export async function fetchGpaScaleAction(): Promise<{ scaleType: GpaScaleType, grades: GradeRow[] } | null> {
+export async function fetchGpaScaleAction(): Promise<GpaScaleConfig | null> {
   const { userId } = await auth();
   if (!userId) return null;
 
-  const result = await sql`SELECT gpa_scale_type, gpa_grades FROM user_settings WHERE user_id = ${userId}`;
+  const result = await sql`
+    SELECT gpa_scale_type, gpa_grades, prior_credits, prior_gpa
+    FROM user_settings
+    WHERE user_id = ${userId}
+  `;
   if (result.length === 0) return null;
 
+  const row = result[0];
   return {
-    scaleType: result[0].gpa_scale_type as GpaScaleType,
-    grades: result[0].gpa_grades as GradeRow[]
+    scaleType: row.gpa_scale_type as GpaScaleType,
+    grades: row.gpa_grades as GradeRow[],
+    priorRecord:
+      row.prior_credits != null && row.prior_gpa != null
+        ? { credits: row.prior_credits as number, gpa: row.prior_gpa as number }
+        : null,
   };
 }
 
@@ -49,7 +66,7 @@ export async function fetchCoursesAction(): Promise<Course[]> {
   // One round trip, one consistent snapshot for both tables.
   const [courses, items] = await sql.transaction(
     [
-      sql`SELECT id, title, code, credit_hours, status, final_percent, pass_fail, grading
+      sql`SELECT id, title, code, credit_hours, status, term, final_percent, pass_fail, grading
           FROM courses WHERE user_id = ${userId}`,
       sql`SELECT g.id, g.course_id, g.kind, g.name, g.score, g.weight, g.category_id, g.possible,
                  to_char(g.due_date, 'YYYY-MM-DD') AS due_date
@@ -83,6 +100,7 @@ export async function fetchCoursesAction(): Promise<Course[]> {
     code: c.code,
     creditHours: c.credit_hours,
     status: c.status,
+    term: c.term ?? null,
     finalPercent: c.final_percent,
     passFail: c.pass_fail,
     grading: parseStoredGrading(c.grading),
@@ -93,7 +111,7 @@ export async function fetchCoursesAction(): Promise<Course[]> {
 /** Everything the app needs on load, in one Server Action round trip. */
 export async function loadUserDataAction(): Promise<{
   courses: Course[];
-  gpaScale: { scaleType: GpaScaleType; grades: GradeRow[] } | null;
+  gpaScale: GpaScaleConfig | null;
 }> {
   const [courses, gpaScale] = await Promise.all([fetchCoursesAction(), fetchGpaScaleAction()]);
   return { courses, gpaScale };
@@ -112,16 +130,17 @@ export async function saveCourseAction(input: Course): Promise<void> {
   const { items } = course;
 
   const [upserted] = await sql.transaction([
-    sql`INSERT INTO courses (id, user_id, title, code, credit_hours, status, final_percent,
+    sql`INSERT INTO courses (id, user_id, title, code, credit_hours, status, term, final_percent,
                              pass_fail, grading)
         VALUES (${course.id}, ${userId}, ${course.title}, ${course.code},
-                ${course.creditHours}, ${course.status}, ${course.finalPercent},
+                ${course.creditHours}, ${course.status}, ${course.term}, ${course.finalPercent},
                 ${course.passFail}, ${JSON.stringify(course.grading)}::jsonb)
         ON CONFLICT (id) DO UPDATE
         SET title = EXCLUDED.title,
             code = EXCLUDED.code,
             credit_hours = EXCLUDED.credit_hours,
             status = EXCLUDED.status,
+            term = EXCLUDED.term,
             final_percent = EXCLUDED.final_percent,
             pass_fail = EXCLUDED.pass_fail,
             grading = EXCLUDED.grading

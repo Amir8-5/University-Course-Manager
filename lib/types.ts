@@ -2,7 +2,7 @@ import type { Category, FinalExamRule, GradingScheme } from "./grading/types";
 
 export type GradeItemKind = "assignment" | "test" | "other";
 
-export type CourseStatus = "completed" | "in_progress";
+export type CourseStatus = "completed" | "in_progress" | "planned";
 
 export type GradeItem = {
   id: string;
@@ -38,7 +38,9 @@ export type Course = {
   code: string;
   creditHours: number;
   status: CourseStatus;
-  /** Final percentage (0–100) when status is completed; not used for in progress */
+  /** Term label, e.g. "Fall 2026". */
+  term: string | null;
+  /** Final percentage (0–100) when status is completed; null for in progress or planned */
   finalPercent: number | null;
   /** Credit/no-credit courses are left out of the GPA. */
   passFail: boolean;
