@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { BookOpen, CheckCheck, CheckSquare, FolderOpen, Gauge, Layers } from "lucide-react";
+import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { BookOpen, CheckCheck, CheckSquare, FolderOpen, Gauge, Layers, Search } from "lucide-react";
 import type { Course } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
 import { useGpaScaleStore } from "@/lib/gpa-store";
@@ -11,6 +12,8 @@ import { compareTermsDesc, uniqueTerms } from "@/lib/terms";
 import { ActionHub } from "./ActionHub";
 import { AddCourseDialog } from "./AddCourseDialog";
 import { CalendarSyncDialog } from "./CalendarSyncDialog";
+import { CopyFromUrlHandler } from "./CopyFromUrlHandler";
+import { ExcelControls } from "./ExcelControls";
 import { CourseCard } from "./CourseCard";
 import { GpaChart } from "./GpaChart";
 import { GpaScaleManager } from "./GpaScaleManager";
@@ -273,7 +276,14 @@ export function Dashboard() {
                 {filteredCourses.length}
               </span>
             </div>
-            <AddCourseDialog />
+            <div className="flex flex-wrap items-center gap-2">
+              <ExcelControls />
+              <Link href="/library" className="win-btn">
+                <Search className="h-4 w-4" aria-hidden="true" />
+                Library
+              </Link>
+              <AddCourseDialog />
+            </div>
           </div>
 
           {hasAny ? (
@@ -457,6 +467,9 @@ export function Dashboard() {
 
   return (
     <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">
+      <Suspense fallback={null}>
+        <CopyFromUrlHandler />
+      </Suspense>
       <DraggableWindowBoard storageKey="win-order:dashboard" items={windowItems} />
     </main>
   );

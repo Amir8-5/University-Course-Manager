@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+import { isCodeQuery } from "@/lib/library/code";
+import { searchLibrary } from "@/lib/library/store";
+import { DEFAULT_UNIVERSITY_ID, isUniversityId } from "@/lib/universities";
+import { LibrarySearchClient } from "@/components/LibrarySearchClient";
+
+export const metadata: Metadata = {
+  title: "Shared Grading-Scheme Library — Course Manager",
+  description:
+    "Search anonymous, student-shared grading schemes by university and course code. Copy a syllabus breakdown into Course Manager without uploading a file.",
+};
+
+type PageProps = {
+  searchParams: Promise<{ u?: string; q?: string }>;
+};
+
+export default async function LibraryPage({ searchParams }: PageProps) {
+  const sp = await searchParams;
+  const university = sp.u && isUniversityId(sp.u) ? sp.u : DEFAULT_UNIVERSITY_ID;
+  const query = (sp.q ?? "").trim().slice(0, 60);
+
+  let initialResults: Awaited<ReturnType<typeof searchLibrary>>["entries"] = [];
+  let initialHasMore = false;
+
+  const minLen = isCodeQuery(query) ? 2 : 3;
+  if (query.length >= minLen) {
+    try {
+      const res = await searchLibrary({ university, query, page: 1 });
+      initialResults = res.entries;
+      initialHasMore = res.hasMore;
+    } catch {
+      initialResults = [];
+      initialHasMore = false;
+    }
+  }
+
+  return (
+    <LibrarySearchClient
+      initialUniversity={university}
+      initialQuery={query}
+      initialResults={initialResults}
+      initialHasMore={initialHasMore}
+    />
+  );
+}

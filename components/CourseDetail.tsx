@@ -28,6 +28,7 @@ import { CategorySection } from "./CategorySection";
 import { GradingSettings } from "./GradingSettings";
 import { WhatDoINeed } from "./WhatDoINeed";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
+import { ShareGradingDialog } from "./ShareGradingDialog";
 import { LoadError } from "./LoadError";
 import { WinDecorativeControls } from "./WinChrome";
 import {
@@ -182,6 +183,7 @@ export function CourseDetail({ courseId }: Props) {
             <MetaTopBackButton />
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              {course.status === "in_progress" ? <ShareGradingDialog course={course} /> : null}
               <button type="button" onClick={downloadICS} className="win-btn">
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 Create .ics
