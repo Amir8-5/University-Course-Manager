@@ -78,3 +78,17 @@ npm run eval:syllabus   # calls Groq, so it needs GROQ_API_KEY
 ```
 
 CI runs the first three on every pull request.
+
+## Legal, copyright and shared library
+
+- **No university affiliation.** Course Manager is an independent project and is not affiliated with, endorsed by, or sponsored by the University of Toronto or any other institution listed in the app. University names and course codes are used solely to identify courses.
+- **Shared library content and copyright.** The shared grading-scheme library stores only factual, structured grading rules (course code, term, title, category weights, drop rules, final-exam minimums, item dates, and an optional short note). It never stores or hosts syllabus files, syllabus prose, or student grades. Contributors must not paste verbatim syllabus text, copyrighted course materials, or personal information (such as instructor names or contact details) into notes or item names. By publishing a scheme to the library, you make that structured breakdown and note publicly available for other students to view and copy.
+- **Syllabus import.** Uploaded syllabus files and pasted text are processed transiently in memory (`pdf-parse` for PDFs, LlamaParse for other formats, and Groq to extract structured JSON) and are not stored in the database; the parse cache stores only a SHA-256 hash key and the extracted JSON breakdown. Only upload materials you are permitted to use under your institution's policies.
+- **Accuracy and no warranty.** Community-shared schemes and extracted breakdowns may be incomplete, outdated, or wrong. Always verify grading rules against your official course syllabus.
+- **Removal and takedown requests.** Publishers can withdraw their own entries at any time, and signed-in users can report entries (entries are automatically hidden after 3 distinct reports). Instructors, university staff, or anyone else requesting removal for copyright, privacy, or accuracy reasons can open an issue on this repository.
+
+## License
+
+Copyright (C) 2026 Amir Diba.
+
+Course Manager's source code is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for the full text. If you run a modified version on a public server, you must make the corresponding source code available under AGPL-3.0. This license applies to the application code; community-submitted grading schemes in the shared library are factual breakdowns shared for public reuse.
