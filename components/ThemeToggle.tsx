@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { THEME_STORAGE_KEY, type ThemePreference } from "@/lib/constants";
 
-const THEME_EVENT = "course-manager-theme-change";
+export const THEME_EVENT = "course-manager-theme-change";
 
 function readPreference(): ThemePreference {
   if (typeof window === "undefined") return "system";

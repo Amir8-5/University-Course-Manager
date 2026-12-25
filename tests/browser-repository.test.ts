@@ -6,7 +6,9 @@ vi.mock("@/app/actions/db", () => ({
   saveCourseAction: vi.fn(async () => {}),
   deleteCourseAction: vi.fn(async () => {}),
   saveGpaScaleAction: vi.fn(async () => {}),
-  loadUserDataAction: vi.fn(async () => ({ courses: [], gpaScale: null })),
+  saveTaskAction: vi.fn(async () => {}),
+  deleteTaskAction: vi.fn(async () => {}),
+  loadUserDataAction: vi.fn(async () => ({ courses: [], gpaScale: null, tasks: [] })),
 }));
 
 import { deleteCourseAction, saveCourseAction } from "@/app/actions/db";
@@ -65,10 +67,15 @@ describe("browser repository", () => {
     expect(loaded.problem).toBeNull();
   });
 
-  it("loads legacy guest payloads without term or priorRecord cleanly", async () => {
+  it("loads legacy guest payloads without term, workStatus, tasks, or priorRecord cleanly", async () => {
     const storage = memoryStorage();
-    const { term: _omitTerm, ...legacyCourse } = course("CSC311");
+    const { term: _omitTerm, items, ...legacyRest } = course("CSC311");
     void _omitTerm;
+    const legacyItems = items.map(({ workStatus: _omitWorkStatus, ...itemRest }) => {
+      void _omitWorkStatus;
+      return itemRest;
+    });
+    const legacyCourse = { ...legacyRest, items: legacyItems };
     const legacyScale = { scaleType: "4.0" as const, grades: defaultsForScale("4.0") };
     storage.setItem(
       GUEST_STORAGE_KEY,
@@ -77,12 +84,20 @@ describe("browser repository", () => {
 
     const loaded = await createBrowserRepository(storage).load();
     expect(loaded.problem).toBeNull();
-    expect(loaded.courses).toEqual([{ ...legacyCourse, term: null }]);
+    expect(loaded.courses).toEqual([
+      { ...legacyCourse, term: null, items: legacyItems.map((i) => ({ ...i, workStatus: "todo" })) },
+    ]);
     expect(loaded.gpaScale).toEqual({ ...legacyScale, priorRecord: null });
+    expect(loaded.tasks).toEqual([]);
   });
 
   it("starts empty when nothing is saved", async () => {
-    expect(await createBrowserRepository(memoryStorage()).load()).toEqual({ courses: [], gpaScale: null, problem: null });
+    expect(await createBrowserRepository(memoryStorage()).load()).toEqual({
+      courses: [],
+      gpaScale: null,
+      tasks: [],
+      problem: null,
+    });
   });
 
   it("leaves out courses that fail validation without deleting them", async () => {

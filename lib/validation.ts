@@ -11,6 +11,8 @@ export const IdSchema = z.uuid();
 
 const Percent = z.number().min(0).max(100);
 
+export const WorkStatusSchema = z.enum(["todo", "in_progress", "submitted", "graded"]);
+
 export const GradeItemSchema = z.object({
   id: IdSchema,
   kind: z.enum(["assignment", "test", "other"]),
@@ -20,6 +22,17 @@ export const GradeItemSchema = z.object({
   categoryId: IdSchema.nullable(),
   possible: z.number().gt(0).max(1000).nullable(),
   dueDate: z.iso.date().nullable(),
+  workStatus: WorkStatusSchema.default("todo"),
+});
+
+export const StudentTaskSchema = z.object({
+  id: IdSchema,
+  courseId: IdSchema.nullable().default(null),
+  title: z.string().trim().min(1).max(255),
+  dueDate: z.iso.date().nullable().default(null),
+  status: z.enum(["todo", "in_progress", "done"]).default("todo"),
+  priority: z.enum(["low", "medium", "high"]).default("medium"),
+  notes: z.string().max(2000).default(""),
 });
 
 export const CategorySchema = z.object({

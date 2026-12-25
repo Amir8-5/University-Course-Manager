@@ -5,6 +5,8 @@ vi.mock("@/app/actions/db", () => ({
   saveCourseAction: vi.fn(async () => {}),
   deleteCourseAction: vi.fn(async () => {}),
   saveGpaScaleAction: vi.fn(async () => {}),
+  saveTaskAction: vi.fn(async () => {}),
+  deleteTaskAction: vi.fn(async () => {}),
 }));
 
 import {

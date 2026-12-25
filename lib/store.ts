@@ -8,6 +8,7 @@ import { currentGradePercent } from "./grades";
 import { emptyGrading, pruneGrading } from "./grading/course";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
 import { applyImport, importProblem, type ImportMode } from "./syllabus/apply";
+import { withFreshIds } from "./syllabus/fresh-ids";
 import type { CourseImport } from "./syllabus/to-course";
 
 export type LoadStatus = "loading" | "ready" | "error";
@@ -36,6 +37,11 @@ type CoursesState = {
   setLoadError: () => void;
   reset: () => void;
   addCourse: (input: AddCourseInput) => void;
+  /** Creates a course with an imported grading scheme (fresh ids) in one save. Returns the new course id. */
+  addCourseFromImport: (
+    input: { title: string; code: string; creditHours: number; term?: string | null },
+    imp: CourseImport,
+  ) => string;
   removeCourse: (id: string) => void;
   updateCourseMeta: (
     id: string,
@@ -46,6 +52,16 @@ type CoursesState = {
   /** Marks all in-progress courses in the given term as completed. Returns count completed. */
   completeTerm: (term: string | null) => number;
   addGradeItem: (courseId: string, kind?: GradeItemKind, categoryId?: string | null) => void;
+  addImportedGradeItem: (
+    courseId: string,
+    fields: {
+      name: string;
+      dueDate: string | null;
+      kind?: GradeItemKind;
+      score?: number | null;
+      possible?: number | null;
+    },
+  ) => void;
   updateGradeItem: (
     courseId: string,
     itemId: string,
@@ -68,6 +84,7 @@ function newId() {
 }
 
 function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
+  const score = fields.score ?? null;
   return {
     id: newId(),
     kind: "assignment",
@@ -77,6 +94,7 @@ function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
     categoryId: null,
     possible: null,
     dueDate: null,
+    workStatus: score !== null ? "graded" : "todo",
     ...fields,
   };
 }
@@ -230,6 +248,28 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       saveQueue.schedule(newCourse.id, 0);
     },
 
+    addCourseFromImport: ({ title, code, creditHours, term }, imp) => {
+      const id = newId();
+      const fresh = withFreshIds(imp);
+      const emptyBase = { items: [], grading: emptyGrading() };
+      const { items, grading } = applyImport(emptyBase, fresh, "replace");
+      const newCourse: Course = {
+        id,
+        title: title.trim() || "Untitled course",
+        code: code.trim(),
+        creditHours: Math.max(0, Number.isFinite(creditHours) ? creditHours : 0),
+        status: "in_progress",
+        term: term?.trim().slice(0, 32) || null,
+        finalPercent: null,
+        passFail: false,
+        grading: sanitizeGrading(grading, items),
+        items,
+      };
+      set((s) => ({ courses: [...s.courses, newCourse] }));
+      saveQueue.schedule(id, 0);
+      return id;
+    },
+
     removeCourse: (id) => {
       const before = get().courses;
       const index = before.findIndex((c) => c.id === id);
@@ -313,10 +353,41 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       }));
     },
 
+    addImportedGradeItem: (courseId, fields) => {
+      editInProgress(courseId, (c) => ({
+        ...c,
+        items: [
+          ...c.items,
+          sanitizeItem(
+            newItem({
+              name: fields.name.trim().slice(0, 255) || "Untitled item",
+              dueDate: fields.dueDate,
+              kind: fields.kind ?? "assignment",
+              score: fields.score ?? null,
+              possible: fields.possible ?? null,
+              workStatus: fields.score != null ? "graded" : "todo",
+            }),
+            c,
+          ),
+        ],
+      }));
+    },
+
     updateGradeItem: (courseId, itemId, patch) => {
       editInProgress(courseId, (c) => ({
         ...c,
-        items: c.items.map((item) => (item.id === itemId ? sanitizeItem({ ...item, ...patch }, c) : item)),
+        items: c.items.map((item) => {
+          if (item.id !== itemId) return item;
+          const sanitized = sanitizeItem({ ...item, ...patch }, c);
+          if (patch.score !== undefined && patch.workStatus === undefined) {
+            if (sanitized.score !== null) {
+              sanitized.workStatus = "graded";
+            } else if (item.workStatus === "graded") {
+              sanitized.workStatus = "submitted";
+            }
+          }
+          return sanitized;
+        }),
       }));
     },
 

@@ -2,6 +2,7 @@ import { emptyGrading } from "@/lib/grading/course";
 import type { Course, GradeItem } from "@/lib/types";
 
 export function makeItem(fields: Partial<GradeItem> = {}): GradeItem {
+  const score = fields.score ?? null;
   return {
     id: crypto.randomUUID(),
     kind: "assignment",
@@ -11,6 +12,7 @@ export function makeItem(fields: Partial<GradeItem> = {}): GradeItem {
     categoryId: null,
     possible: null,
     dueDate: null,
+    workStatus: score !== null ? "graded" : "todo",
     ...fields,
   };
 }

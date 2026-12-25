@@ -4,6 +4,23 @@ export type GradeItemKind = "assignment" | "test" | "other";
 
 export type CourseStatus = "completed" | "in_progress" | "planned";
 
+export type WorkStatus = "todo" | "in_progress" | "submitted" | "graded";
+
+export type TaskStatus = "todo" | "in_progress" | "done";
+
+export type TaskPriority = "low" | "medium" | "high";
+
+export type StudentTask = {
+  id: string;
+  courseId: string | null;
+  title: string;
+  /** Due date as YYYY-MM-DD. */
+  dueDate: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  notes: string;
+};
+
 export type GradeItem = {
   id: string;
   kind: GradeItemKind;
@@ -18,6 +35,8 @@ export type GradeItem = {
   possible: number | null;
   /** Due date as YYYY-MM-DD. */
   dueDate: string | null;
+  /** Progress state independent of whether a score has been entered yet. */
+  workStatus: WorkStatus;
 };
 
 /** How a course is graded, beyond its individual items. */

@@ -51,7 +51,16 @@ export function singular(name: string): string {
 }
 
 function newItem(fields: Pick<GradeItem, "id" | "kind" | "name"> & Partial<GradeItem>): GradeItem {
-  return { score: null, weight: 0, categoryId: null, possible: null, dueDate: null, ...fields };
+  const score = fields.score ?? null;
+  return {
+    score: null,
+    weight: 0,
+    categoryId: null,
+    possible: null,
+    dueDate: null,
+    workStatus: score !== null ? "graded" : "todo",
+    ...fields,
+  };
 }
 
 /**
