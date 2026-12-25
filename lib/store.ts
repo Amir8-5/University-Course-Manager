@@ -8,6 +8,7 @@ import { currentGradePercent } from "./grades";
 import { emptyGrading, pruneGrading } from "./grading/course";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
 import { applyImport, importProblem, type ImportMode } from "./syllabus/apply";
+import { withFreshIds } from "./syllabus/fresh-ids";
 import type { CourseImport } from "./syllabus/to-course";
 
 export type LoadStatus = "loading" | "ready" | "error";
@@ -36,6 +37,11 @@ type CoursesState = {
   setLoadError: () => void;
   reset: () => void;
   addCourse: (input: AddCourseInput) => void;
+  /** Creates a course with an imported grading scheme (fresh ids) in one save. Returns the new course id. */
+  addCourseFromImport: (
+    input: { title: string; code: string; creditHours: number; term?: string | null },
+    imp: CourseImport,
+  ) => string;
   removeCourse: (id: string) => void;
   updateCourseMeta: (
     id: string,
@@ -240,6 +246,28 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       };
       set((s) => ({ courses: [...s.courses, newCourse] }));
       saveQueue.schedule(newCourse.id, 0);
+    },
+
+    addCourseFromImport: ({ title, code, creditHours, term }, imp) => {
+      const id = newId();
+      const fresh = withFreshIds(imp);
+      const emptyBase = { items: [], grading: emptyGrading() };
+      const { items, grading } = applyImport(emptyBase, fresh, "replace");
+      const newCourse: Course = {
+        id,
+        title: title.trim() || "Untitled course",
+        code: code.trim(),
+        creditHours: Math.max(0, Number.isFinite(creditHours) ? creditHours : 0),
+        status: "in_progress",
+        term: term?.trim().slice(0, 32) || null,
+        finalPercent: null,
+        passFail: false,
+        grading: sanitizeGrading(grading, items),
+        items,
+      };
+      set((s) => ({ courses: [...s.courses, newCourse] }));
+      saveQueue.schedule(id, 0);
+      return id;
     },
 
     removeCourse: (id) => {
