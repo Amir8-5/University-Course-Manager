@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { GraduationCap } from "lucide-react";
 import {
   filterUniversities,
@@ -18,6 +18,7 @@ type Props = {
 };
 
 export function UniversityPicker({ value, onChange, persist = true, id, compact = false }: Props) {
+  const listboxId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -56,6 +57,7 @@ export function UniversityPicker({ value, onChange, persist = true, id, compact 
           type="text"
           role="combobox"
           aria-expanded={open}
+          aria-controls={listboxId}
           aria-autocomplete="list"
           value={open ? query : selected.name}
           placeholder="Search university (e.g. UofT, Waterloo)..."
@@ -82,6 +84,7 @@ export function UniversityPicker({ value, onChange, persist = true, id, compact 
 
       {open ? (
         <ul
+          id={listboxId}
           role="listbox"
           className="win-window absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-y-auto bg-[var(--win-face)] p-1"
         >

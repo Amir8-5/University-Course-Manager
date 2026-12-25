@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useCoursesStore } from "@/lib/store";
 import { SignInButton } from "@clerk/nextjs";
 import { FileUp, Lock, Sparkles, Star } from "lucide-react";
@@ -74,12 +74,6 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
   }, [reset]);
 
   useEscapeKey(open, close);
-
-  useEffect(() => {
-    if (open && isGuest && tab !== "library") {
-      setTab("library");
-    }
-  }, [open, isGuest, tab]);
 
   const runParse = async () => {
     setError(null);
@@ -169,7 +163,10 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setTab(isGuest ? "library" : "text");
+          setOpen(true);
+        }}
         className="win-btn win-btn-accent"
       >
         <FileUp className="h-4 w-4" aria-hidden="true" />

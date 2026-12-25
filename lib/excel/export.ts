@@ -1,4 +1,4 @@
-import type { Workbook, Worksheet } from "exceljs";
+import type { Workbook } from "exceljs";
 import type { Course, GradeItem } from "../types";
 import type { GradeRow, PriorRecord } from "../gpa-scales";
 import { DEFAULT_4_SCALE } from "../gpa-scales";
@@ -17,7 +17,7 @@ const FONT_GREEN = "FF008000";
 const FONT_BLACK = "FF000000";
 
 function safeSheetName(raw: string, used: Set<string>): string {
-  let base = raw.replace(INVALID_SHEET_CHARS, " ").trim().slice(0, 31) || "Course";
+  const base = raw.replace(INVALID_SHEET_CHARS, " ").trim().slice(0, 31) || "Course";
   let candidate = base;
   let n = 2;
   while (used.has(candidate.toLowerCase())) {
