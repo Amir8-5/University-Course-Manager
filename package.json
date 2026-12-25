@@ -16,6 +16,7 @@
     "@neondatabase/serverless": "^1.0.2",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
+    "exceljs": "^4.4.0",
     "groq-sdk": "^1.1.2",
     "ics": "^3.11.0",
     "lucide-react": "^1.7.0",
