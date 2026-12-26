@@ -3,10 +3,13 @@
 import { create } from "zustand";
 import type { GpaScaleType, GradeRow, GpaScaleConfig, PriorRecord } from "./gpa-scales";
 import { defaultsForScaleType } from "./gpa-scales";
+import { createSaveQueue, type SaveStatus } from "./save-queue";
 import { getRepository } from "./store";
 
 type GpaScaleState = GpaScaleConfig & {
   priorRecord: PriorRecord | null;
+  saveStatus: SaveStatus;
+  retryFailedSaves: () => void;
   setScaleType: (type: GpaScaleType) => void;
   updateGradeRow: (
     index: number,
@@ -16,8 +19,24 @@ type GpaScaleState = GpaScaleConfig & {
   resetToDefaults: () => void;
 };
 
-function save(scaleType: GpaScaleType, grades: GradeRow[], priorRecord: PriorRecord | null) {
-  getRepository().saveGpaScale({ scaleType, grades, priorRecord }).catch(console.error);
+/** The scale is one record, saved through the same debounced, retrying queue as courses. */
+const SCALE = "gpa-scale";
+const scaleSaveQueue = createSaveQueue<GpaScaleConfig & { priorRecord: PriorRecord | null }>({
+  save: (scale) => getRepository().saveGpaScale(scale),
+  getSnapshot: () => {
+    const { scaleType, grades, priorRecord } = useGpaScaleStore.getState();
+    return { scaleType, grades, priorRecord };
+  },
+  onStatusChange: (saveStatus) => useGpaScaleStore.setState({ saveStatus }),
+});
+const save = () => scaleSaveQueue.schedule(SCALE);
+
+export function flushPendingScaleSaves() {
+  return scaleSaveQueue.flushAll();
+}
+
+export function hasPendingScaleSaves() {
+  return scaleSaveQueue.hasPending();
 }
 
 export function defaultsForScale(type: GpaScaleType): GradeRow[] {
@@ -32,12 +51,12 @@ export const useGpaScaleStore = create<GpaScaleState>()((set, get) => ({
   scaleType: "4.0" as GpaScaleType,
   grades: defaultsForScale("4.0"),
   priorRecord: null,
+  saveStatus: "idle",
+  retryFailedSaves: () => scaleSaveQueue.retryFailed(),
 
   setScaleType: (type) => {
-    const grades = defaultsForScale(type);
-    const priorRecord = get().priorRecord;
-    set({ scaleType: type, grades });
-    save(type, grades, priorRecord);
+    set({ scaleType: type, grades: defaultsForScale(type) });
+    save();
   },
 
   updateGradeRow: (index, patch) => {
@@ -56,8 +75,7 @@ export const useGpaScaleStore = create<GpaScaleState>()((set, get) => ({
       });
       return { grades };
     });
-    const { scaleType, grades, priorRecord } = get();
-    save(scaleType, grades, priorRecord);
+    save();
   },
 
   setPriorRecord: (prior) => {
@@ -66,14 +84,11 @@ export const useGpaScaleStore = create<GpaScaleState>()((set, get) => ({
         ? { credits: clamp(prior.credits, 0, 1000), gpa: clamp(prior.gpa, 0, 100) }
         : null;
     set({ priorRecord: normalized });
-    const { scaleType, grades } = get();
-    save(scaleType, grades, normalized);
+    save();
   },
 
   resetToDefaults: () => {
-    const { scaleType, priorRecord } = get();
-    const grades = defaultsForScale(scaleType);
-    set({ grades });
-    save(scaleType, grades, priorRecord);
+    set({ grades: defaultsForScale(get().scaleType) });
+    save();
   },
 }));
