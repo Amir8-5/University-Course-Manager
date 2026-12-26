@@ -39,6 +39,7 @@ import {
   type WindowBoardItem,
 } from "./DraggableWindowBoard";
 import { CreditHoursInput } from "./CreditHoursInput";
+import { DraftTextInput } from "./DraftTextInput";
 import { TermPicker } from "./TermPicker";
 import { WinNumberInput } from "./WinNumberInput";
 import CourseLoading from "@/app/course/[id]/loading";
@@ -202,9 +203,10 @@ export function CourseDetail({ courseId }: Props) {
                 <span className="block text-xs font-black uppercase tracking-wider text-foreground">
                   Title
                 </span>
-                <input
+                <DraftTextInput
                   value={course.title}
-                  onChange={(e) => updateCourseMeta(course.id, { title: e.target.value })}
+                  onValueChange={(title) => updateCourseMeta(course.id, { title })}
+                  maxLength={255}
                   className="win-input mt-1 block w-full text-lg font-black"
                 />
               </label>
@@ -232,9 +234,10 @@ export function CourseDetail({ courseId }: Props) {
                 <span className="block text-xs font-black uppercase tracking-wider text-foreground">
                   Code
                 </span>
-                <input
+                <DraftTextInput
                   value={course.code}
-                  onChange={(e) => updateCourseMeta(course.id, { code: e.target.value })}
+                  onValueChange={(code) => updateCourseMeta(course.id, { code })}
+                  maxLength={50}
                   className="win-input mt-1 block w-full font-mono"
                   placeholder="Optional (e.g. CSC384)"
                 />
