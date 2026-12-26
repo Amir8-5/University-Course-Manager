@@ -19,12 +19,20 @@ Track your university courses, grades and GPA, using the grading rules your syll
 ## How syllabus import works
 
 1. **In the browser**, a PDF can be cropped to the pages that matter (`pdf-lib`), and the upload is gzipped with the native `CompressionStream`.
-2. **On the server**, PDFs are read with `pdf-parse`. Other supported files go to LlamaParse.
-3. **The cache is checked first.** Results are keyed by a SHA-256 of the prompt version, model and syllabus text, so a syllabus someone already imported costs nothing.
+2. **On the server**, the size limit is checked again after unzipping. PDFs are read with `pdf-parse`, and other supported files go to LlamaParse.
+3. **The cache is checked before any paid call.** Results are keyed by a SHA-256 of the prompt version, model and syllabus text, so a syllabus someone already imported costs nothing. Files for LlamaParse are also keyed by their contents, so the same file isn't read twice.
 4. **A Groq model extracts the grading scheme** against a strict JSON Schema. The answer is validated with Zod, and the model gets one chance to fix an answer that doesn't match.
 5. **You review it** and choose whether to apply it to the course.
 
-Each account can import 2 new syllabi a day. The limit and the cache live in Postgres. A per-user advisory lock stops two simultaneous requests from both taking the last import, and a failed import is given back.
+Each account can import 2 new syllabi a day. The limit and the cache live in Postgres. A per-user advisory lock stops two simultaneous requests from both taking the last import, and a failed import is given back. For files LlamaParse reads, the import is taken before the file is sent, so uploading many at once can't get around the limit.
+
+## Security
+
+- Every Server Action checks who is signed in, validates its input with Zod and limits its queries to that user.
+- Calendar imports from a URL can only reach public addresses. The check runs inside the connection's own DNS lookup, so a name that changes its answer (DNS rebinding) can't get past it.
+- Uploads are limited before and after unzipping, so a small file can't expand to fill the server's memory.
+- Reported library entries stay hidden if they're published again, and publishers can't rate or count copies of their own.
+- Response headers stop other sites from showing the app in a frame.
 
 ## Extraction evals
 
@@ -49,25 +57,7 @@ That is 9 cases run 3 times each on `openai/gpt-oss-120b`. The cases were writte
 You need Node.js 22.12 or later, a [Neon](https://neon.tech) database and a [Clerk](https://clerk.com) application.
 
 1. Install the dependencies with `npm install`.
-2. Create `.env.local` in the project root.
-
-   ```
-   # Database
-   DATABASE_URL=postgresql://...
-
-   # Clerk
-   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
-   CLERK_SECRET_KEY=sk_...
-
-   # Syllabus import
-   GROQ_API_KEY=gsk_...
-   GROQ_MODEL=openai/gpt-oss-120b
-   LLAMA_CLOUD_API_KEY=llx-...
-
-   # Optional. Requests with this token skip the daily import limit.
-   ADMIN_TOKEN=...
-   ```
-
+2. Copy [`.env.example`](.env.example) to `.env.local` and fill in the database, Clerk, Groq and LlamaCloud keys.
 3. Apply every migration in `db/migrations` in order. See [the database README](db/README.md).
 4. Run `npm run dev` and open [http://localhost:3000](http://localhost:3000).
 

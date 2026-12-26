@@ -10,7 +10,6 @@ import {
   DAILY_PARSES,
   cachedParse,
   giveBackParse,
-  hasParseLeft,
   parseCacheKey,
   saveParse,
   takeParse,
@@ -37,10 +36,8 @@ describe("daily parse limit", () => {
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(await takeParse("user_a")).toBeNull();
-    expect(await hasParseLeft("user_a")).toBe(false);
 
     await giveBackParse(second!);
-    expect(await hasParseLeft("user_a")).toBe(true);
     expect(await takeParse("user_a")).not.toBeNull();
     expect(await takeParse("user_a")).toBeNull();
   });
@@ -50,7 +47,6 @@ describe("daily parse limit", () => {
       `INSERT INTO syllabus_parses (user_id, created_at) VALUES ('user_a', now() - interval '25 hours'), ('user_a', now() - interval '30 hours')`,
     );
 
-    expect(await hasParseLeft("user_a")).toBe(true);
     expect(await takeParse("user_a")).not.toBeNull();
     expect(await takeParse("user_b")).not.toBeNull();
     expect(await takeParse("user_a")).not.toBeNull();
@@ -90,6 +86,10 @@ describe("parse cache", () => {
       `INSERT INTO syllabus_parse_cache (key, extraction, truncated) VALUES ('old', '{"items": []}'::jsonb, false)`,
     );
     expect(await cachedParse("old")).toBeNull();
+
+    // The old row is gone, so the new answer can be saved under the same key.
+    await saveParse("old", { extraction, truncated: false });
+    expect(await cachedParse("old")).toEqual({ extraction, truncated: false });
   });
 
   it("can run the migration again", async () => {

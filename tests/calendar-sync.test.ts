@@ -13,10 +13,9 @@ import { saveCourseAction, saveTaskAction } from "@/app/actions/db";
 import { GET as getCalendarFeed } from "@/app/api/calendar/[token]/route";
 import {
   buildIcsCalendar,
-  isPrivateOrReservedIp,
   parseIcsEvents,
-  validateRemoteIcsUrl,
 } from "@/lib/calendar-ics";
+import { isPrivateOrReservedIp, validateRemoteIcsUrl } from "@/lib/remote-ics";
 import type { StudentTask } from "@/lib/types";
 
 describe("lib/calendar-ics", () => {
