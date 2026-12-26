@@ -68,7 +68,9 @@ function styleBorderThin(cell: import("exceljs").Cell) {
 
 type ExportCategoryRow = {
   id: string;
+  /** Unique in the sheet; `label` is the name as the user typed it. */
   name: string;
+  label: string;
   weight: number;
   expectedCount: number;
   dropLowest: number;
@@ -85,7 +87,8 @@ function buildCourseCategoryRows(course: Course): ExportCategoryRow[] {
     const expectedCount = Math.max(items.length, cat.expectedCount ?? 0, 1);
     rows.push({
       id: cat.id,
-      name: cat.name || "Category",
+      name: cat.name.trim() || "Category",
+      label: cat.name,
       weight: defaultCategoryWeight(cat),
       expectedCount,
       dropLowest: cat.dropLowest ?? 0,
@@ -99,7 +102,8 @@ function buildCourseCategoryRows(course: Course): ExportCategoryRow[] {
     if (isStandalone(item, course.grading)) {
       rows.push({
         id: item.id,
-        name: item.name || "Item",
+        name: item.name.trim() || "Item",
+        label: item.name,
         weight: item.weight,
         expectedCount: 1,
         dropLowest: 0,
@@ -108,6 +112,13 @@ function buildCourseCategoryRows(course: Course): ExportCategoryRow[] {
         items: [item],
       });
     }
+  }
+  // The formulas look categories up by name, so two with the same name need telling apart.
+  const used = new Set<string>();
+  for (const row of rows) {
+    const base = row.name;
+    for (let n = 2; used.has(row.name.toLowerCase()); n++) row.name = `${base} (${n})`;
+    used.add(row.name.toLowerCase());
   }
   return rows;
 }
@@ -148,8 +159,9 @@ export async function buildGradeTrackerWorkbook({
 
   // Hidden metadata sheet for exact round-trip imports
   const metaSheet = wb.addWorksheet("_cm", { state: "veryHidden" });
-  metaSheet.addRow(["version", 1]);
-  metaSheet.addRow(["kind", "sheet", "ref", "id"]);
+  metaSheet.addRow(["version", 2]);
+  // "extra" keeps what the visible sheets have no column for (see `Extra` in import.ts).
+  metaSheet.addRow(["kind", "sheet", "ref", "id", "extra"]);
 
   // Calculate Overall row positions first so course sheets know where the scale table sits.
   const overallHeaderRow = 4;
@@ -167,14 +179,21 @@ export async function buildGradeTrackerWorkbook({
   for (const course of inProgress) {
     const sheetName = sheetByCourseId.get(course.id)!;
     const ws = wb.addWorksheet(sheetName);
-    metaSheet.addRow(["course", sheetName, course.code || course.title, course.id]);
+    const heading = course.code ? `${course.code.toUpperCase()} — ${course.title}` : course.title;
+    metaSheet.addRow([
+      "course",
+      sheetName,
+      course.code || course.title,
+      course.id,
+      JSON.stringify({ name: heading, code: course.code, title: course.title }),
+    ]);
 
     const result = gradeCourseModel(course);
     const catRows = buildCourseCategoryRows(course);
     const schemes = course.grading.schemes.length > 0 ? [CATEGORY_WEIGHTS, ...course.grading.schemes] : [];
 
     // Header
-    ws.getCell("A1").value = `${course.code ? course.code.toUpperCase() : "COURSE"} — ${course.title}`;
+    ws.getCell("A1").value = heading;
     ws.getCell("A1").font = { bold: true, size: 14 };
     ws.getCell("A2").value = "Blue = inputs | Yellow = grade entry | Black = live formulas";
     ws.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF555555" } };
@@ -268,7 +287,18 @@ export async function buildGradeTrackerWorkbook({
     // Write Grades rows
     gradeItemsOrdered.forEach(({ catName, item }, idx) => {
       const r = gradesFirstRow + idx;
-      metaSheet.addRow(["item", sheetName, String(r), item.id]);
+      metaSheet.addRow([
+        "item",
+        sheetName,
+        String(r),
+        item.id,
+        JSON.stringify({
+          name: item.name,
+          kind: item.kind,
+          workStatus: item.workStatus,
+          percent: item.possible === null,
+        }),
+      ]);
       ws.getCell(r, 1).value = catName;
       ws.getCell(r, 2).value = item.name;
       const due = parseDateCell(item.dueDate);
@@ -297,7 +327,9 @@ export async function buildGradeTrackerWorkbook({
 
       const rankCell = ws.getCell(r, 7);
       rankCell.value = {
-        formula: `IF(ISNUMBER(F${r}),SUMPRODUCT((${gCatRange}=A${r})*(IF(ISNUMBER(${gScoreRange}),${gScoreRange},-1)>F${r}))+1,"")`,
+        // Better scores in the category, plus equal ones listed so far: ties get different ranks,
+        // in list order like the engine, so "drop lowest" drops the right number of items.
+        formula: `IF(ISNUMBER(F${r}),SUMPRODUCT((${gCatRange}=A${r})*ISNUMBER(${gScoreRange})*(${gScoreRange}>F${r}))+SUMPRODUCT(($A$${gradesFirstRow}:$A${r}=A${r})*ISNUMBER($F$${gradesFirstRow}:$F${r})*($F$${gradesFirstRow}:$F${r}=F${r})),"")`,
       };
 
       const countedCell = ws.getCell(r, 8);
@@ -308,11 +340,30 @@ export async function buildGradeTrackerWorkbook({
       for (let c = 1; c <= 8; c++) styleBorderThin(ws.getCell(r, c));
     });
 
+    const avgHelperCol = 10 + schemes.length + 2;
+    const shareHelperCol = avgHelperCol + 1;
+    if (schemes.length > 0) {
+      ws.getCell(catHeaderRow, avgHelperCol).value = "Average or 0";
+      ws.getCell(catHeaderRow, shareHelperCol).value = "Share graded";
+    }
+
     // Write Categories rows
     const catResultById = new Map(result.scheme.categories.map((cr) => [cr.categoryId, cr]));
     catRows.forEach((cr, idx) => {
       const r = catFirstRow + idx;
-      metaSheet.addRow(["category", sheetName, String(r), cr.id]);
+      metaSheet.addRow([
+        "category",
+        sheetName,
+        String(r),
+        cr.id,
+        JSON.stringify({
+          name: cr.name,
+          label: cr.label,
+          standalone: cr.isStandalone,
+          aggregation: cr.aggregation,
+          rankWeights: cr.rankWeights,
+        }),
+      ]);
       const cres = catResultById.get(cr.id);
 
       ws.getCell(r, 1).value = cr.name;
@@ -339,27 +390,25 @@ export async function buildGradeTrackerWorkbook({
 
       // Average % formula
       let avgFormula: string;
-      let wgFormula: string;
       let ptsFormula: string;
+      /** Share of the category's weight that's graded so far. */
+      let shareFormula = `IF(D${r}>0,F${r}/D${r},0)`;
 
       if (cr.rankWeights && cr.rankWeights.length > 0) {
         const rankTotal = cr.rankWeights.reduce((s, w) => s + w, 0);
         const scaled = cr.rankWeights.map((w) => (rankTotal > 0 ? w / rankTotal : 0));
         const ptsTerms = scaled.map(
           (frac, k) =>
-            `IF(F${r}>=${k + 1},IFERROR(LARGE(IF(${gCatRange}=A${r},IF(ISNUMBER(${gScoreRange}),${gScoreRange})),${k + 1}),0)*H${r}*${frac.toFixed(6)},0)`,
+            `IF(F${r}>=${k + 1},SUMIFS(${gScoreRange},${gCatRange},A${r},${gRankRange},${k + 1})*H${r}*${frac},0)`,
         );
-        const wgTerms = scaled.map((frac, k) => `IF(F${r}>=${k + 1},H${r}*${frac.toFixed(6)},0)`);
-        wgFormula = wgTerms.join("+");
+        shareFormula = scaled.map((frac, k) => `IF(F${r}>=${k + 1},${frac},0)`).join("+");
         ptsFormula = ptsTerms.join("+");
         avgFormula = `IF(I${r}>0,J${r}/I${r},"")`;
       } else if (cr.aggregation === "points") {
-        avgFormula = `IF(F${r}>0,IFERROR(SUMIFS(${gEarnedRange},${gCatRange},A${r},${gEarnedRange},">=0")/SUMIFS(${gPossRange},${gCatRange},A${r},${gEarnedRange},">=0"),""),"")`;
-        wgFormula = `IF(D${r}>0,H${r}*F${r}/D${r},0)`;
+        avgFormula = `IF(F${r}>0,IFERROR(SUMIFS(${gEarnedRange},${gCatRange},A${r},${gRankRange},"<="&D${r})/SUMIFS(${gPossRange},${gCatRange},A${r},${gRankRange},"<="&D${r}),""),"")`;
         ptsFormula = `IF(F${r}>0,G${r}*I${r},0)`;
       } else {
-        avgFormula = `IF(F${r}>0,IFERROR(AVERAGEIFS(${gScoreRange},${gCatRange},A${r},${gRankRange},"<="&D${r}),""),"")`;
-        wgFormula = `IF(D${r}>0,H${r}*F${r}/D${r},0)`;
+        avgFormula = `IF(F${r}>0,SUMIFS(${gScoreRange},${gCatRange},A${r},${gRankRange},"<="&D${r})/F${r},"")`;
         ptsFormula = `IF(F${r}>0,G${r}*I${r},0)`;
       }
 
@@ -371,7 +420,7 @@ export async function buildGradeTrackerWorkbook({
       ws.getCell(r, 8).font = { color: { argb: FONT_BLUE } };
       ws.getCell(r, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL_INPUT_BLUE } };
 
-      ws.getCell(r, 9).value = { formula: wgFormula, result: wgCached };
+      ws.getCell(r, 9).value = { formula: `H${r}*(${shareFormula})`, result: wgCached };
       ws.getCell(r, 9).numFmt = "0.0%";
 
       ws.getCell(r, 10).value = { formula: ptsFormula, result: ptsCached };
@@ -384,6 +433,19 @@ export async function buildGradeTrackerWorkbook({
         cell.numFmt = "0.0%";
         cell.font = { color: { argb: FONT_BLUE } };
       });
+
+      // Plain numbers for the scheme formulas, which can't skip blanks. An empty column before them
+      // marks where the schemes end for the importer.
+      if (schemes.length > 0) {
+        ws.getCell(r, avgHelperCol).value = {
+          formula: `IF(ISNUMBER(G${r}),G${r},0)`,
+          result: avgCached ?? 0,
+        };
+        ws.getCell(r, shareHelperCol).value = {
+          formula: shareFormula,
+          result: cr.weight > 0 ? (cres?.weightGraded ?? 0) / cr.weight : 0,
+        };
+      }
 
       for (let c = 1; c <= 10 + schemes.length; c++) styleBorderThin(ws.getCell(r, c));
     });
@@ -423,9 +485,13 @@ export async function buildGradeTrackerWorkbook({
 
     let beforeRuleFormula = `IF(B8>0,(B10)/B8,"")`;
     if (schemes.length > 0) {
+      const rangeOf = (col: number) => `${colLetter(col)}${catFirstRow}:${colLetter(col)}${catLastRow}`;
       const schemeGradeExprs = schemes.map((_s, si) => {
         const col = colLetter(11 + si);
-        return `IF(SUMPRODUCT((G${catFirstRow}:G${catLastRow}<>"")*(${col}${catFirstRow}:${col}${catLastRow}))>0,(SUMPRODUCT((IF(ISNUMBER(G${catFirstRow}:G${catLastRow}),G${catFirstRow}:G${catLastRow},0))*(${col}${catFirstRow}:${col}${catLastRow})*(IF(D${catFirstRow}:D${catLastRow}>0,F${catFirstRow}:F${catLastRow}/D${catFirstRow}:D${catLastRow},0)))+E7)/SUMPRODUCT(${col}${catFirstRow}:${col}${catLastRow}*(IF(D${catFirstRow}:D${catLastRow}>0,F${catFirstRow}:F${catLastRow}/D${catFirstRow}:D${catLastRow},0))),0)`;
+const weights = `${col}${catFirstRow}:${col}${catLastRow}`;
+        const averages = rangeOf(avgHelperCol);
+        const shares = rangeOf(shareHelperCol);
+        return `IF(SUMPRODUCT(${weights},${shares})>0,(SUMPRODUCT(${averages},${weights},${shares})+E7)/SUMPRODUCT(${weights},${shares}),0)`;
       });
       // App rule: first scheme until fully graded, then best of all schemes.
       beforeRuleFormula = `IF(SUM(F${catFirstRow}:F${catLastRow})>=SUM(D${catFirstRow}:D${catLastRow}),MAX(${schemeGradeExprs.join(",")}),${schemeGradeExprs[0]})`;
@@ -533,6 +599,10 @@ export async function buildGradeTrackerWorkbook({
       { width: 14 },
       ...schemes.map(() => ({ width: 14 })),
     ];
+    if (schemes.length > 0) {
+      ws.getColumn(avgHelperCol).hidden = true;
+      ws.getColumn(shareHelperCol).hidden = true;
+    }
   }
 
   // --- Overall sheet ---

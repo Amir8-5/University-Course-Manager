@@ -11,8 +11,8 @@ Track your university courses, grades and GPA, using the grading rules your syll
 - **Syllabus import.** Reads the grading scheme from a syllabus file or pasted text with an LLM, then shows a preview to check before anything is saved.
 - **GPA.** Term and cumulative GPA with editable cutoffs, plus pass/fail courses. Choose from 4.0 (Canadian or US), 4.3, 9.0, 10.0, 12.0 and percentage scales.
 - **Tasks and deadlines.** Graded work and your own tasks in one list, grouped by when they're due.
-- **Calendar.** Download your deadlines as an `.ics` file, or import events from one.
-- **Excel.** Download your courses as a workbook with formulas, edit it and import it back.
+- **Calendar.** Subscribe to a live feed of your deadlines, download them as an `.ics` file, or import events from one.
+- **Excel.** Download a workbook whose formulas follow the same grading rules, edit it and import it back.
 - **Shared library.** Copy a grading scheme another student shared for the same course, without anyone's grades in it.
 - **Guest mode.** Courses stay in your browser. With an account, they're saved to a database and follow you to any device. Syllabus import needs an account.
 
@@ -50,7 +50,7 @@ That is 9 cases run 3 times each on `openai/gpt-oss-120b`. The cases were writte
 - **App:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
 - **Data and auth:** Neon Postgres, Clerk
 - **Syllabus import:** Groq, LlamaParse, `pdf-parse`, `pdf-lib`, Zod
-- **Testing:** Vitest, fast-check property tests for the grading engine, and PGlite to run the migrations and queries against an in-memory Postgres
+- **Testing:** Vitest, fast-check property tests for the grading engine, PGlite to run the migrations and queries against an in-memory Postgres, HyperFormula to recalculate exported Excel formulas, and jsdom for dialogs
 
 ## Running locally
 

@@ -1,8 +1,10 @@
 import type { CellValue, Worksheet } from "exceljs";
+import { z } from "zod";
 import type { Course, GradeItem } from "../types";
 import type { Category, GradingScheme } from "../grading/types";
+import { isIsoDate } from "../iso-date";
 import { normalizeCode } from "../library/code";
-import { IdSchema } from "../validation";
+import { IdSchema, WorkStatusSchema } from "../validation";
 
 export type ParsedExcelCourse = {
   /** Exact course ID from `_cm` if present, else null. */
@@ -20,6 +22,32 @@ export type ExcelImportResult = {
   hasMeta: boolean;
   error: string | null;
 };
+
+/**
+ * What an export notes in the hidden `_cm` sheet because no visible column holds it.
+ * Used only while `name` still matches the row, in case rows were moved or retyped in Excel.
+ */
+const Extra = z.object({
+  name: z.string(),
+  code: z.string().optional(),
+  title: z.string().optional(),
+  label: z.string().optional(),
+  standalone: z.boolean().optional(),
+  aggregation: z.enum(["equal", "points"]).optional(),
+  rankWeights: z.array(z.number().min(0).max(100)).max(50).optional(),
+  kind: z.enum(["assignment", "test", "other"]).optional(),
+  workStatus: WorkStatusSchema.optional(),
+  percent: z.boolean().optional(),
+});
+type Extra = z.infer<typeof Extra>;
+
+function parseExtra(raw: string): Extra | null {
+  try {
+    return Extra.parse(JSON.parse(raw));
+  } catch {
+    return null; // A version 1 export has none.
+  }
+}
 
 function cellText(val: CellValue): string {
   if (val === null || val === undefined) return "";
@@ -53,7 +81,7 @@ function cellDateIso(val: CellValue): string | null {
     return new Date(utcMs).toISOString().slice(0, 10);
   }
   const s = cellText(val);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (isIsoDate(s)) return s;
   return null;
 }
 
@@ -69,12 +97,12 @@ function findHeaderRow(ws: Worksheet, expectedCols: string[]): number | null {
 }
 
 function parseTitleCell(raw: string, sheetName: string): { code: string; title: string } {
-  const split = raw.split(/\s*[—–\-:]\s*/);
-  if (split.length >= 2 && split[0].trim().length > 0) {
-    return {
-      code: split[0].trim().slice(0, 50),
-      title: split.slice(1).join(" - ").trim().slice(0, 255) || sheetName,
-    };
+  // Only a dash with spaces around it separates: codes ("CSC-384") and titles ("Co-op") have their own.
+  const split = /^(.+?)(?:\s+[—–-]\s+|:\s+)(.+)$/.exec(raw);
+  if (split) {
+    // Older exports wrote "COURSE" for a course without a code.
+    const code = split[1].trim() === "COURSE" ? "" : split[1].trim().slice(0, 50);
+    return { code, title: split[2].trim().slice(0, 255) };
   }
   return {
     code: sheetName.slice(0, 50),
@@ -106,6 +134,7 @@ export async function parseGradeTrackerWorkbook(
   const courseIdBySheet = new Map<string, string>();
   const catIdBySheetRow = new Map<string, string>();
   const itemIdBySheetRow = new Map<string, string>();
+  const extras = new Map<string, Extra>();
 
   if (metaSheet) {
     metaSheet.eachRow((row, rowNumber) => {
@@ -115,6 +144,8 @@ export async function parseGradeTrackerWorkbook(
       const ref = cellText(row.getCell(3).value);
       const id = cellText(row.getCell(4).value);
       if (!IdSchema.safeParse(id).success) return;
+      const extra = parseExtra(cellText(row.getCell(5).value));
+      if (extra) extras.set(kind === "course" ? `course:${sheetName}` : `${kind}:${sheetName}:${ref}`, extra);
       if (kind === "course") courseIdBySheet.set(sheetName, id);
       else if (kind === "category") catIdBySheetRow.set(`${sheetName}:${ref}`, id);
       else if (kind === "item") itemIdBySheetRow.set(`${sheetName}:${ref}`, id);
@@ -130,6 +161,8 @@ export async function parseGradeTrackerWorkbook(
       for (let r = headerRow + 1; r <= overall.rowCount; r++) {
         const label = cellText(overall.getCell(r, 1).value);
         if (!label || label.toLowerCase() === "overall") break;
+        // A second course with the same code (a retake) mustn't replace the first one's credits.
+        if (overallInfo.has(normalizeCode(label))) continue;
         const credits = cellNumber(overall.getCell(r, 3).value) ?? 0.5;
         const pf = cellText(overall.getCell(r, 12).value).toLowerCase() === "yes";
         overallInfo.set(normalizeCode(label), { credits, passFail: pf });
@@ -147,8 +180,13 @@ export async function parseGradeTrackerWorkbook(
     const gradesHeaderRow = findHeaderRow(ws, ["Category", "Item", "Due date", "Points earned", "Points possible"]);
     if (!catHeaderRow || !gradesHeaderRow) continue;
 
-    const { code, title } = parseTitleCell(cellText(ws.getCell("A1").value), ws.name);
-    const meta = overallInfo.get(normalizeCode(code)) ?? overallInfo.get(normalizeCode(ws.name));
+    const heading = cellText(ws.getCell("A1").value);
+    const known = extras.get(`course:${ws.name}`);
+    const { code, title } =
+      known && known.name.trim() === heading && known.code !== undefined && known.title
+        ? { code: known.code, title: known.title }
+        : parseTitleCell(heading, ws.name);
+    const meta = overallInfo.get(normalizeCode(code || title)) ?? overallInfo.get(normalizeCode(ws.name));
 
     // Read rules from E5:E8
     const minPctRaw = cellNumber(ws.getCell("E5").value);
@@ -158,7 +196,8 @@ export async function parseGradeTrackerWorkbook(
 
     // Detect extra scheme columns after column 10 ("Points earned")
     const schemeCols: Array<{ col: number; name: string }> = [];
-    for (let c = 11; c <= 20; c++) {
+    // The listed weights and up to 10 alternatives.
+    for (let c = 11; c <= 21; c++) {
       const h = cellText(ws.getCell(catHeaderRow, c).value);
       if (!h) break;
       schemeCols.push({ col: c, name: h });
@@ -167,6 +206,8 @@ export async function parseGradeTrackerWorkbook(
     const categories: Category[] = [];
     const catIdByName = new Map<string, string>();
     const schemeWeights: Map<string, number>[] = schemeCols.map(() => new Map());
+    /** Items weighted on their own, which the sheet has to show as one-item categories. */
+    const standaloneWeights = new Map<string, number>();
 
     for (let r = catHeaderRow + 1; r < gradesHeaderRow; r++) {
       const name = cellText(ws.getCell(r, 1).value);
@@ -178,7 +219,17 @@ export async function parseGradeTrackerWorkbook(
       const catId = catIdBySheetRow.get(`${ws.name}:${r}`) ?? crypto.randomUUID();
       catIdByName.set(name.toLowerCase(), catId);
 
-      const category: Category = { id: catId, name, weight };
+      const found = extras.get(`category:${ws.name}:${r}`);
+      const extra = found?.name === name ? found : undefined;
+      if (extra?.standalone) standaloneWeights.set(catId, weight);
+
+      const category: Category = { id: catId, name: extra?.label ?? name, weight };
+      if (extra?.aggregation === "points") category.aggregation = "points";
+      const rankTotal = extra?.rankWeights?.reduce((s, w) => s + w, 0) ?? 0;
+      if (extra?.rankWeights && rankTotal > 0) {
+        // Scaled, in case the category's weight was changed in Excel.
+        category.rankWeights = extra.rankWeights.map((w) => Math.round(((w * weight) / rankTotal) * 100) / 100);
+      }
       if (dropLowest > 0) category.dropLowest = Math.round(dropLowest);
       if (expectedCount !== null && expectedCount > 0) category.expectedCount = Math.round(expectedCount);
       categories.push(category);
@@ -196,22 +247,38 @@ export async function parseGradeTrackerWorkbook(
       if (!catName && !itemName) break;
 
       const dueDate = cellDateIso(ws.getCell(r, 3).value);
-      const score = cellNumber(ws.getCell(r, 4).value);
+      const rawScore = cellNumber(ws.getCell(r, 4).value);
+      const score = rawScore !== null && rawScore >= 0 ? Math.min(1000, rawScore) : null;
       const possible = cellNumber(ws.getCell(r, 5).value);
       const categoryId = catIdByName.get(catName.toLowerCase()) ?? null;
       const id = itemIdBySheetRow.get(`${ws.name}:${r}`) ?? crypto.randomUUID();
 
+      const found = extras.get(`item:${ws.name}:${r}`);
+      const extra = found?.name.trim() === itemName ? found : undefined;
+      const earlier = extra?.workStatus === "graded" ? "submitted" : (extra?.workStatus ?? "todo");
+
       items.push({
         id,
-        kind: /midterm|exam|final|test|quiz/i.test(`${catName} ${itemName}`) ? "test" : "assignment",
-        name: itemName || catName || "Item",
-        score: score !== null && score >= 0 ? Math.min(1000, score) : null,
+        kind: extra?.kind ?? (/midterm|exam|final|test|quiz/i.test(`${catName} ${itemName}`) ? "test" : "assignment"),
+        name: extra ? extra.name : itemName || catName || "Item",
+        score,
         weight: 0,
         categoryId,
-        possible: possible !== null && possible > 0 ? Math.min(1000, possible) : null,
+        possible:
+          extra?.percent && possible === 100 ? null : possible !== null && possible > 0 ? Math.min(1000, possible) : null,
         dueDate,
-        workStatus: score !== null ? "graded" : "todo",
+        workStatus: score !== null ? "graded" : earlier,
       });
+    }
+
+    // A one-item category that was an item weighted on its own becomes that item again. Its ID is
+    // the item's ID, so weightings and the final-exam rule that point at it still do.
+    for (const [catId, weight] of standaloneWeights) {
+      const own = items.filter((i) => i.categoryId === catId);
+      if (own.length !== 1 || own[0].id !== catId) continue;
+      own[0].categoryId = null;
+      own[0].weight = weight;
+      categories.splice(categories.findIndex((c) => c.id === catId), 1);
     }
 
     // Build alternative schemes (skip Scheme 1 which duplicates the base weights column)

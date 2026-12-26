@@ -187,6 +187,34 @@ describe("lib/calendar-ics", () => {
     expect(parseIcsEvents(many, [])).toHaveLength(250);
   });
 
+  it("puts a UTC deadline on the day it falls on where the student is", () => {
+    vi.stubEnv("TZ", "America/Toronto");
+    // 11:59 pm on October 15 in Toronto, as an LMS exports it.
+    const ics = "BEGIN:VEVENT\r\nUID:u\r\nDTSTART:20261016T035900Z\r\nSUMMARY:A1\r\nEND:VEVENT";
+    expect(parseIcsEvents(ics, [])[0].dueDate).toBe("2026-10-15");
+    vi.unstubAllEnvs();
+  });
+
+  it("unescapes text in one pass and ignores an alarm's own description", () => {
+    const [event] = parseIcsEvents(
+      [
+        "BEGIN:VEVENT",
+        "UID:u",
+        "DTSTART;VALUE=DATE:20261015",
+        "SUMMARY:Lab\\, part 1",
+        "DESCRIPTION:Save to C:\\\\new\\nthen submit",
+        "BEGIN:VALARM",
+        "DESCRIPTION:Reminder",
+        "SUMMARY:Alarm",
+        "END:VALARM",
+        "END:VEVENT",
+      ].join("\r\n"),
+      [],
+    );
+    expect(event.summary).toBe("Lab, part 1");
+    expect(event.description).toBe("Save to C:\\new\nthen submit");
+  });
+
   it("validates remote calendar URLs and blocks SSRF-prone targets", () => {
     const webcal = validateRemoteIcsUrl("webcal://q.utoronto.ca/feeds/calendars/user_abc.ics");
     expect(webcal.ok).toBe(true);
