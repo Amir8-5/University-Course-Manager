@@ -27,11 +27,11 @@ function revalidateCourseLibraryPages(university: UniversityId, codePrefix: stri
   revalidatePath("/sitemap.xml");
 }
 
-export async function publishSchemeAction(input: unknown): Promise<{ id: string; updated: boolean }> {
+export async function publishSchemeAction(input: unknown): Promise<{ id: string; updated: boolean; hidden: boolean }> {
   const userId = await requireUserId();
   const res = await publishScheme(userId, input);
   revalidateCourseLibraryPages(res.university, res.codePrefix);
-  return { id: res.id, updated: res.updated };
+  return { id: res.id, updated: res.updated, hidden: res.hidden };
 }
 
 export async function withdrawSchemeAction(schemeId: string): Promise<boolean> {

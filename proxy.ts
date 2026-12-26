@@ -12,7 +12,6 @@ const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/api/calendar/(.*)',
-  '/api/webhooks(.*)',
 ])
 
 const handler = clerkMiddleware(

@@ -9,6 +9,7 @@ import { getUniversity, isUniversityId } from "@/lib/universities";
 import { defaultCategoryWeight } from "@/lib/grading/engine";
 import { SyllabusImportPreview } from "@/components/SyllabusImportPreview";
 import { CopySchemeButton } from "@/components/CopySchemeButton";
+import { LibraryDisclaimer } from "@/components/LibraryDisclaimer";
 import { LibraryEntryCard } from "@/components/LibraryEntryCard";
 import { WinDecorativeControls } from "@/components/WinChrome";
 
@@ -102,6 +103,8 @@ export default async function CourseLibraryPage({ params }: PageProps) {
               />
             ))}
           </section>
+
+          <LibraryDisclaimer courseLabel={`${canonicalPrefix} (${uniRaw})`} />
         </div>
       </div>
     </main>

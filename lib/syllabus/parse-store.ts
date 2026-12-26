@@ -14,14 +14,6 @@ const sql = neon(process.env.UNIVERSITY_DATABASE_URL || process.env.DATABASE_URL
   fetchOptions: { cache: "no-store" },
 });
 
-/** Whether the user has a parse left. Only a hint for failing fast: `takeParse` decides. */
-export async function hasParseLeft(userId: string): Promise<boolean> {
-  const [row] = await sql`
-    SELECT count(*)::int AS used FROM syllabus_parses
-    WHERE user_id = ${userId} AND created_at > now() - interval '1 day'`;
-  return (row.used as number) < DAILY_PARSES;
-}
-
 /**
  * Takes one of the user's parses, or returns null if they've used them all.
  *
@@ -52,14 +44,17 @@ export function parseCacheKey(promptVersion: string, model: string, text: string
   return createHash("sha256").update(`${promptVersion}\n${model}\n${text}`).digest("hex");
 }
 
-/** A cached parse, counted as a hit, or null. Entries that no longer match the schema are misses. */
+/** A cached parse, counted as a hit, or null. Entries that no longer match the schema are deleted. */
 export async function cachedParse(key: string): Promise<SyllabusParseResponse | null> {
   const [row] = await sql`
     UPDATE syllabus_parse_cache SET hits = hits + 1 WHERE key = ${key}
     RETURNING extraction, truncated`;
   if (!row) return null;
   const extraction = ExtractionSchema.safeParse(row.extraction);
-  return extraction.success ? { extraction: extraction.data, truncated: row.truncated as boolean } : null;
+  if (extraction.success) return { extraction: extraction.data, truncated: row.truncated as boolean };
+  // saveParse never overwrites, so a row that no longer fits has to go or this syllabus is paid for every time.
+  await sql`DELETE FROM syllabus_parse_cache WHERE key = ${key}`;
+  return null;
 }
 
 export async function saveParse(key: string, parse: SyllabusParseResponse): Promise<void> {

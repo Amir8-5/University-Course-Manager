@@ -38,8 +38,16 @@ export const SharedSchemeSchema = z
       .max(10),
     finalCategoryId: IdSchema.nullable(),
     finalExamRule: z.object({ minPercent: Percent, capPercent: Percent.nullable() }).nullable(),
-    warnings: z.array(z.string().max(500)).max(50).default([]),
-    notes: z.array(z.string().max(500)).max(20).default([]),
+    warnings: z
+      .array(z.string().max(500))
+      .max(50)
+      .default([])
+      .transform(() => [] as string[]),
+    notes: z
+      .array(z.string().max(500))
+      .max(20)
+      .default([])
+      .transform(() => [] as string[]),
   })
   .superRefine((scheme, ctx) => {
     const categoryIds = new Set(scheme.categories.map((c) => c.id));

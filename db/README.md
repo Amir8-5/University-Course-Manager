@@ -17,4 +17,5 @@ A new database needs every file, starting with `000_initial.sql`.
 
 `tests/db-postgres.test.ts` runs every migration and the Server Action queries
 against an in-memory Postgres (PGlite), so `npm test` checks the SQL without a
-Neon connection.
+Neon connection. `tests/library-*.test.ts`, `tests/calendar-sync.test.ts` and
+`tests/syllabus/` do the same for the shared library, calendar feed and syllabus import.

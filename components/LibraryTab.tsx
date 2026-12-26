@@ -13,6 +13,7 @@ import type { LibraryEntryDetail, LibrarySummary, UserSchemeState } from "@/lib/
 import { useCoursesStore } from "@/lib/store";
 import { withFreshIds } from "@/lib/syllabus/fresh-ids";
 import { loadSavedUniversity, type UniversityId } from "@/lib/universities";
+import { LibraryDisclaimer } from "./LibraryDisclaimer";
 import { LibraryEntryCard } from "./LibraryEntryCard";
 import { SyllabusImportPreview } from "./SyllabusImportPreview";
 import { UniversityPicker } from "./UniversityPicker";
@@ -285,6 +286,8 @@ export function LibraryTab({ courseId, initialCode = "", existingItemCount, onAp
           Search by course code (2+ characters) or name (3+ characters) to copy a shared grading scheme.
         </p>
       )}
+
+      <LibraryDisclaimer />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import "@/lib/polyfills";
+import { createHash, timingSafeEqual } from "node:crypto";
 import mime from "mime";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
@@ -10,12 +11,11 @@ import {
   DAILY_PARSES,
   cachedParse,
   giveBackParse,
-  hasParseLeft,
   parseCacheKey,
   saveParse,
   takeParse,
 } from "@/lib/syllabus/parse-store";
-import { isCompressed, decompressStream } from "@/lib/compression";
+import { BodyTooLargeError, decompressStream, isCompressed, readWithLimit } from "@/lib/compression";
 import type { SyllabusParseResponse } from "@/lib/syllabus-api";
 
 // Configuration constants
@@ -69,6 +69,16 @@ const ALLOWED_EXT = new Set([
 ]);
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** The whole form: the largest file plus room for the multipart wrapper. */
+const MAX_BODY_BYTES = MAX_FILE_BYTES + 64 * 1024;
+/** About 150 pages of text. */
+const MAX_TEXT_CHARS = 500_000;
+
+/** Compares hashes in constant time, so response timing says nothing about the token. */
+function sameToken(given: string, expected: string): boolean {
+  const hash = (s: string) => createHash("sha256").update(s).digest();
+  return timingSafeEqual(hash(given), hash(expected));
+}
 
 function getExtension(filename: string): string {
   const i = filename.lastIndexOf(".");
@@ -93,7 +103,7 @@ export async function POST(request: Request) {
 
   const adminTokenHeader = request.headers.get("x-admin-token");
   const serverAdminToken = process.env.ADMIN_TOKEN;
-  const isAdmin = serverAdminToken && adminTokenHeader === serverAdminToken;
+  const isAdmin = Boolean(serverAdminToken && adminTokenHeader && sameToken(adminTokenHeader, serverAdminToken));
 
   const { userId } = await auth();
 
@@ -104,41 +114,44 @@ export async function POST(request: Request) {
     );
   }
 
-  let currentRequest = request;
-  if (isCompressed(request) && request.body) {
-    try {
-      // Read all compressed data into memory first
-      const buf = await request.arrayBuffer();
-      
-      // Decompress fully before parsing form data to avoid streaming hangups in Node.js
-      const compressedStream = new Blob([buf]).stream();
-      const decompressedStream = decompressStream(compressedStream);
-      const decompressedResponse = new Response(decompressedStream);
-      const decompressedBuffer = await decompressedResponse.arrayBuffer();
-      
-      currentRequest = new Request(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body: decompressedBuffer,
-      });
-    } catch (e) {
-      console.error("Decompression failed:", e);
-      return NextResponse.json({ error: "Failed to decompress body." }, { status: 400 });
-    }
-  }
-
+  // Read the body with a limit at each step: a few KB of gzip can expand to gigabytes.
   let form: FormData;
   try {
-    form = await currentRequest.formData();
+    let body = await readWithLimit(request.body, MAX_BODY_BYTES);
+    if (isCompressed(request)) {
+      body = await readWithLimit(decompressStream(new Blob([body]).stream()), MAX_BODY_BYTES);
+    }
+    form = await new Response(body, {
+      headers: { "content-type": request.headers.get("content-type") ?? "" },
+    }).formData();
   } catch (e) {
-    console.error("Form parse failed:", e);
+    if (e instanceof BodyTooLargeError) return NextResponse.json({ error: "Upload is too large (max 5 MB)." }, { status: 413 });
+    console.error("Couldn't read the upload:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "Invalid form data." }, { status: 400 });
   }
 
   const textField = form.get("text");
   const fileField = form.get("file");
 
+  const model = getGroqModel();
   let markdown: string;
+  /** Set for files LlamaParse reads: the same file again is then free, without reading it. */
+  let fileKey: string | null = null;
+  /** The daily parse this request has taken, to give back if it fails. */
+  let parseId: number | null = null;
+
+  const takeOne = async (): Promise<boolean> => {
+    if (isAdmin || !userId || parseId !== null) return true;
+    parseId = await takeParse(userId);
+    return parseId !== null;
+  };
+  // A failed import shouldn't cost the user one of their daily parses.
+  const giveBack = async () => {
+    if (parseId === null) return;
+    await giveBackParse(parseId).catch((err) =>
+      console.error("Couldn't give the parse back:", err instanceof Error ? err.message : err),
+    );
+  };
 
   if (fileField instanceof File && fileField.size > 0) {
     if (!process.env.LLAMA_CLOUD_API_KEY) {
@@ -164,21 +177,22 @@ export async function POST(request: Request) {
     }
     const mimeType = resolveMime(fileField);
 
-    // LlamaParse is paid, so a user with no parses left stops before it. A PDF (read here)
-    // or pasted text goes on to the cache, where a syllabus already parsed is still free.
-    // This is only a quick check; takeParse below is the one that counts.
-    if (mimeType !== "application/pdf" && !isAdmin && userId) {
+    // Turn it into buffer for pdf-parse
+    const buf = new Uint8Array(await fileField.arrayBuffer());
+
+    // LlamaParse is paid, so the parse is taken before calling it, not after: checking first and
+    // taking later would let many uploads at once all pass the check.
+    if (mimeType !== "application/pdf") {
+      fileKey = parseCacheKey(PROMPT_VERSION, model, `file:${createHash("sha256").update(buf).digest("hex")}`);
       try {
-        if (!(await hasParseLeft(userId))) {
-          return NextResponse.json({ error: LIMIT_REACHED }, { status: 429 });
-        }
+        const cached = await cachedParse(fileKey);
+        if (cached) return NextResponse.json(cached);
+        if (!(await takeOne())) return NextResponse.json({ error: LIMIT_REACHED }, { status: 429 });
       } catch (e) {
         return unavailable(e);
       }
     }
 
-    // Turn it into buffer for pdf-parse
-    const buf = new Uint8Array(await fileField.arrayBuffer());
     try {
       if (mimeType === "application/pdf") {
         const parsePromise = (async () => {
@@ -199,10 +213,14 @@ export async function POST(request: Request) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Parse failed. Non specified error";
       console.error(msg);
+      await giveBack();
       return NextResponse.json({ error: "Parsing Failed" }, { status: 502 });
     }
   } else if (typeof textField === "string" && textField.trim().length > 0) {
     markdown = textField.trim();
+    if (markdown.length > MAX_TEXT_CHARS) {
+      return NextResponse.json({ error: "That text is too long. Paste just the grading section." }, { status: 413 });
+    }
   } else {
     return NextResponse.json(
       {
@@ -215,21 +233,21 @@ export async function POST(request: Request) {
 
 
   // A syllabus someone already parsed is served from the cache and doesn't use a parse.
-  const model = getGroqModel();
   const key = parseCacheKey(PROMPT_VERSION, model, markdown);
-  let parseId: number | null = null;
+  const save = (cacheKey: string, parsed: SyllabusParseResponse) =>
+    // A failed cache write only means the next upload of this syllabus is parsed again.
+    saveParse(cacheKey, parsed).catch((e) =>
+      console.error("Couldn't cache the parse:", e instanceof Error ? e.message : e),
+    );
   try {
     const cached = await cachedParse(key);
     if (cached) {
+      if (fileKey) await save(fileKey, cached);
       return NextResponse.json(cached);
     }
-    if (!isAdmin && userId) {
-      parseId = await takeParse(userId);
-      if (parseId === null) {
-        return NextResponse.json({ error: LIMIT_REACHED }, { status: 429 });
-      }
-    }
+    if (!(await takeOne())) return NextResponse.json({ error: LIMIT_REACHED }, { status: 429 });
   } catch (e) {
+    await giveBack();
     return unavailable(e);
   }
 
@@ -256,20 +274,13 @@ export async function POST(request: Request) {
 
     if (!result) throw new Error("Extraction returned nothing.");
 
-    // A failed cache write only means the next upload of this syllabus calls the model again.
-    await saveParse(key, result).catch((e) =>
-      console.error("Couldn't cache the parse:", e instanceof Error ? e.message : e),
-    );
+    await save(key, result);
+    if (fileKey) await save(fileKey, result);
     return NextResponse.json(result);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to extract coursework.";
     console.error(msg);
-    // A failed extraction shouldn't cost the user one of their daily parses.
-    if (parseId !== null) {
-      await giveBackParse(parseId).catch((err) =>
-        console.error("Couldn't give the parse back:", err instanceof Error ? err.message : err),
-      );
-    }
+    await giveBack();
     return NextResponse.json({ error: "Failed to extract coursework."}, { status: 502 });
   }
 }

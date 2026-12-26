@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // Starting Postgres or loading the Excel libraries can take over 5 s on a busy machine.
+    testTimeout: 20_000,
   },
 });

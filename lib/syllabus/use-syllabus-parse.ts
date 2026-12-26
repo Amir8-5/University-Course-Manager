@@ -92,10 +92,14 @@ export function useSyllabusParse() {
           headers,
           body: form,
         });
-        const data = (await res.json()) as Partial<SyllabusParseResponse> & { error?: string };
+        // An error from in front of the route (a proxy's 413 or a gateway timeout) isn't JSON.
+        const data = (await res.json().catch(() => ({}))) as Partial<SyllabusParseResponse> & { error?: string };
 
         if (!res.ok) {
-          setError(data.error ?? "Request failed.");
+          setError(
+            data.error ??
+              (res.status === 413 ? "That file is too large to upload." : "Couldn't read the syllabus. Try again."),
+          );
           return null;
         }
         if (!data.extraction) {
