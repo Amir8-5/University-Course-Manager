@@ -51,6 +51,7 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
   // One-time rating prompt after copying from the library while signed in.
   const [ratingPromptId, setRatingPromptId] = useState<string | null>(null);
   const [ratingSaved, setRatingSaved] = useState(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
 
   const reset = useCallback(() => {
     setPastedText("");
@@ -182,7 +183,10 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
                 key={star}
                 type="button"
                 onClick={() => {
-                  rateSchemeAction(ratingPromptId, star).finally(() => setRatingSaved(true));
+                  setRatingError(null);
+                  rateSchemeAction(ratingPromptId, star)
+                    .then((res) => (res.ok ? setRatingSaved(true) : setRatingError(res.error)))
+                    .catch(() => setRatingError("Could not save your rating. Try again."));
                 }}
                 className="cursor-pointer p-0.5"
                 aria-label={`Rate ${star} stars`}
@@ -191,6 +195,11 @@ export function SyllabusImportDialog({ courseId, existingItemCount }: Props) {
               </button>
             ))}
           </div>
+          {ratingError ? (
+            <span className="font-bold text-destructive" role="alert">
+              {ratingError}
+            </span>
+          ) : null}
           <button type="button" onClick={() => setRatingPromptId(null)} className="text-[11px] underline text-muted-foreground cursor-pointer">
             Dismiss
           </button>

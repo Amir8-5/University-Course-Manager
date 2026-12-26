@@ -8,7 +8,7 @@ const FEATURES = [
   "Grading the way your syllabus says it: weighted categories, dropped lowest scores, weights by rank, alternative weightings and final-exam minimums.",
   "\"What do I need?\" for every letter grade, on the remaining work and on the final.",
   "Import a course's grading from its syllabus PDF or text.",
-  "GPA on a 4.0 or 9.0 scale, and due dates you can add to your calendar.",
+  "GPA on your school's scale, and due dates you can add to your calendar.",
 ];
 
 /** What a signed-out visitor sees at /. */
