@@ -62,8 +62,6 @@ export async function fetchWithCompression(
         );
       }
       
-      console.log(`Original Size: ${(rawBlob.size / 1024).toFixed(2)}KB -> Compressed: ${(compressedBlob.size / 1024).toFixed(2)}KB`);
-
       body = compressedBlob;
       headers.set("content-encoding", "gzip");
       // Keep original content-type

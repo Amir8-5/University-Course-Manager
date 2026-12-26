@@ -3,6 +3,7 @@
  * Server-only: never import from client components.
  */
 import { neon } from "@neondatabase/serverless";
+import { withFreshIds } from "../syllabus/fresh-ids";
 import type { CourseImport } from "../syllabus/to-course";
 import { DEFAULT_UNIVERSITY_ID, isUniversityId, type UniversityId } from "../universities";
 import { codePrefix, isCodeQuery, normalizeCode } from "./code";
@@ -89,11 +90,13 @@ function parseSchemeJson(raw: unknown): CourseImport {
 export async function publishScheme(
   userId: string,
   rawInput: unknown,
-): Promise<{ id: string; university: UniversityId; codePrefix: string; updated: boolean }> {
+): Promise<{ id: string; university: UniversityId; codePrefix: string; updated: boolean; hidden: boolean }> {
   const input = PublishSchemeInputSchema.parse(rawInput);
   const normalized = normalizeCode(input.courseCode);
   if (normalized.length < 2) throw new Error("Course code is too short");
   const prefix = codePrefix(normalized, input.university);
+  // The entry is public, so it doesn't carry the IDs of the publisher's own course.
+  const scheme = withFreshIds(input.scheme);
 
   const sql = getSql();
   const [existing] = await sql`
@@ -111,7 +114,7 @@ export async function publishScheme(
     )
     VALUES (
       ${userId}, ${input.university}, ${normalized}, ${prefix}, ${input.term},
-      ${input.title}, ${input.creditHours}, ${input.note}, ${JSON.stringify(input.scheme)}::jsonb,
+      ${input.title}, ${input.creditHours}, ${input.note}, ${JSON.stringify(scheme)}::jsonb,
       ${input.sourceCourseId}, 'published', now()
     )
     ON CONFLICT (publisher_id, university, course_code, term) DO UPDATE SET
@@ -121,9 +124,13 @@ export async function publishScheme(
       note = EXCLUDED.note,
       scheme = EXCLUDED.scheme,
       source_course_id = EXCLUDED.source_course_id,
-      status = 'published',
+      -- Publishing again must not undo moderation: an entry that was hidden stays hidden.
+      status = CASE
+        WHEN scheme_library.status = 'hidden'
+          OR (SELECT COUNT(*) FROM scheme_reports r WHERE r.scheme_id = scheme_library.id) >= ${AUTO_HIDE_REPORTS}
+        THEN 'hidden' ELSE 'published' END,
       updated_at = now()
-    RETURNING id, university, code_prefix
+    RETURNING id, university, code_prefix, status
   `;
 
   return {
@@ -131,6 +138,7 @@ export async function publishScheme(
     university: toUniversityId(row.university),
     codePrefix: String(row.code_prefix),
     updated: Boolean(existing),
+    hidden: row.status === "hidden",
   };
 }
 
@@ -141,7 +149,7 @@ export async function withdrawScheme(
   const sql = getSql();
   const [row] = await sql`
     UPDATE scheme_library
-    SET status = 'withdrawn', updated_at = now()
+    SET status = CASE WHEN status = 'hidden' THEN 'hidden' ELSE 'withdrawn' END, updated_at = now()
     WHERE id = ${schemeId} AND publisher_id = ${userId}
     RETURNING university, code_prefix
   `;
@@ -338,21 +346,27 @@ export async function listSitemapEntries(): Promise<
   }));
 }
 
+/**
+ * Counts a user's first copy of someone else's scheme. One statement, so the
+ * copy and the counter can't drift apart. Publishers don't count: copying is
+ * also what lets a user rate, and they shouldn't rate their own scheme.
+ */
 export async function recordSchemeCopy(userId: string, schemeId: string): Promise<boolean> {
   const sql = getSql();
-  const [inserted] = await sql`
-    INSERT INTO scheme_copies (scheme_id, user_id)
-    SELECT id, ${userId} FROM scheme_library WHERE id = ${schemeId} AND status = 'published'
-    ON CONFLICT (scheme_id, user_id) DO NOTHING
-    RETURNING scheme_id
-  `;
-  if (!inserted) return false;
-  await sql`
+  const [counted] = await sql`
+    WITH copied AS (
+      INSERT INTO scheme_copies (scheme_id, user_id)
+      SELECT id, ${userId} FROM scheme_library
+      WHERE id = ${schemeId} AND status = 'published' AND publisher_id <> ${userId}
+      ON CONFLICT (scheme_id, user_id) DO NOTHING
+      RETURNING scheme_id
+    )
     UPDATE scheme_library
     SET copies = copies + 1
-    WHERE id = ${schemeId}
+    WHERE id IN (SELECT scheme_id FROM copied)
+    RETURNING id
   `;
-  return true;
+  return Boolean(counted);
 }
 
 export async function rateScheme(
@@ -363,7 +377,9 @@ export async function rateScheme(
   const { schemeId, stars } = RateSchemeInputSchema.parse(rawInput);
 
   const [copied] = await sql`
-    SELECT 1 FROM scheme_copies WHERE scheme_id = ${schemeId} AND user_id = ${userId}
+    SELECT 1 FROM scheme_copies c
+    JOIN scheme_library s ON s.id = c.scheme_id
+    WHERE c.scheme_id = ${schemeId} AND c.user_id = ${userId} AND s.publisher_id <> ${userId}
   `;
   if (!copied) {
     return { ok: false, error: "You can only rate a grading scheme after copying it." };

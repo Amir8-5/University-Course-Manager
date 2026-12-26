@@ -6,6 +6,9 @@ on:
   # All PRs, so stacked PRs (based on another PR branch) are checked too.
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Lint, Typecheck & Test
@@ -17,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
 
       - name: Install dependencies

@@ -8,7 +8,8 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { WinCloseButton, useEscapeKey } from "./WinChrome";
 
 // Configure PDF worker
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+// Served from this app, not a CDN, so no third party's code runs on the user's file.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
 interface Props {
   file: File;
