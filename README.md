@@ -9,8 +9,11 @@ Track your university courses, grades and GPA, using the grading rules your syll
 - **Real grading rules.** Weighted categories, dropped lowest scores, weights by rank, alternative weightings where the best one counts, and final exam minimums.
 - **What do I need?** Shows the average you need on the remaining work, and on the final, for every letter grade.
 - **Syllabus import.** Reads the grading scheme from a syllabus file or pasted text with an LLM, then shows a preview to check before anything is saved.
-- **GPA.** Term and cumulative GPA on a 4.0 or 9.0 scale with editable cutoffs, plus pass/fail courses.
-- **Due dates.** Export them as a calendar file.
+- **GPA.** Term and cumulative GPA with editable cutoffs, plus pass/fail courses. Choose from 4.0 (Canadian or US), 4.3, 9.0, 10.0, 12.0 and percentage scales.
+- **Tasks and deadlines.** Graded work and your own tasks in one list, grouped by when they're due.
+- **Calendar.** Download your deadlines as an `.ics` file, or import events from one.
+- **Excel.** Download your courses as a workbook with formulas, edit it and import it back.
+- **Shared library.** Copy a grading scheme another student shared for the same course, without anyone's grades in it.
 - **Guest mode.** Courses stay in your browser. With an account, they're saved to a database and follow you to any device. Syllabus import needs an account.
 
 ## How syllabus import works
@@ -43,7 +46,7 @@ That is 9 cases run 3 times each on `openai/gpt-oss-120b`. The cases were writte
 
 ## Running locally
 
-You need Node.js 20 or later, a [Neon](https://neon.tech) database and a [Clerk](https://clerk.com) application.
+You need Node.js 22.12 or later, a [Neon](https://neon.tech) database and a [Clerk](https://clerk.com) application.
 
 1. Install the dependencies with `npm install`.
 2. Create `.env.local` in the project root.
@@ -78,3 +81,17 @@ npm run eval:syllabus   # calls Groq, so it needs GROQ_API_KEY
 ```
 
 CI runs the first three on every pull request.
+
+## Legal, copyright and shared library
+
+- **No university affiliation.** Course Manager is an independent project and is not affiliated with, endorsed by, or sponsored by the University of Toronto or any other institution listed in the app. University names and course codes are used solely to identify courses.
+- **Shared library content and copyright.** The shared grading-scheme library stores only factual, structured grading rules (course code, term, title, category weights, drop rules, final-exam minimums, item dates, and an optional short note). It never stores or hosts syllabus files, syllabus prose, or student grades. Contributors must not paste verbatim syllabus text, copyrighted course materials, or personal information (such as instructor names or contact details) into notes or item names. By publishing a scheme to the library, you make that structured breakdown and note publicly available for other students to view and copy.
+- **Syllabus import.** Uploaded syllabus files and pasted text are processed transiently in memory (`pdf-parse` for PDFs, LlamaParse for other formats, and Groq to extract structured JSON) and are not stored in the database; the parse cache stores only a SHA-256 hash key and the extracted JSON breakdown. Only upload materials you are permitted to use under your institution's policies.
+- **Accuracy and no warranty.** Community-shared schemes and extracted breakdowns may be incomplete, outdated, or wrong. Always verify grading rules against your official course syllabus.
+- **Removal and takedown requests.** Publishers can withdraw their own entries at any time, and signed-in users can report entries (entries are automatically hidden after 3 distinct reports). Instructors, university staff, or anyone else requesting removal for copyright, privacy, or accuracy reasons can open an issue on this repository.
+
+## License
+
+Copyright (C) 2026 Amir Diba.
+
+Course Manager's source code is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for the full text. If you run a modified version on a public server, you must make the corresponding source code available under AGPL-3.0. This license applies to the application code; community-submitted grading schemes in the shared library are factual breakdowns shared for public reuse.

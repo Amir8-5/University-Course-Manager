@@ -226,7 +226,7 @@ export function ShareGradingDialog({ course }: Props) {
                         className="win-input block w-full"
                       />
                       <span className="mt-1 block text-[11px] text-muted-foreground">
-                        Your note is public and can show up in search engines. Don&apos;t include names or contact details.
+                        Your note is public and can show up in search engines. Don&apos;t include verbatim syllabus text, instructor names, or contact details.
                       </span>
                     </label>
                   </div>
@@ -241,6 +241,10 @@ export function ShareGradingDialog({ course }: Props) {
                       {statusMessage}
                     </div>
                   ) : null}
+
+                  <p className="text-[11px] text-muted-foreground">
+                    By publishing, you confirm this entry contains only factual grading rules (no copied syllabus prose) and agree to make it publicly available for other students to view and copy.
+                  </p>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--win-shadow)]">
                     <div>

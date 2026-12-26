@@ -194,4 +194,20 @@ describe("scheme library store (PGlite)", () => {
     expect(await withdrawScheme("owner", pub2.id)).not.toBeNull();
     expect(await getPublishedEntry(pub2.id)).toBeNull();
   });
+
+  it("strips warnings and notes even if supplied directly to publishScheme", async () => {
+    const base = makeBaseInput();
+    const pub = await publishScheme("user_a", {
+      ...base,
+      scheme: {
+        ...base.scheme,
+        warnings: ["Copied warning prose"],
+        notes: ["Verbatim syllabus policy text"],
+      },
+    });
+    const detail = await getPublishedEntry(pub.id);
+    expect(detail).not.toBeNull();
+    expect(detail!.scheme.warnings).toEqual([]);
+    expect(detail!.scheme.notes).toEqual([]);
+  });
 });

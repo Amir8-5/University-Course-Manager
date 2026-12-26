@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2, Search } from "lucide-react";
 import { isCodeQuery } from "@/lib/library/code";
 import type { LibrarySummary } from "@/lib/library/types";
 import { loadSavedUniversity, type UniversityId } from "@/lib/universities";
+import { LibraryDisclaimer } from "./LibraryDisclaimer";
 import { LibraryEntryCard } from "./LibraryEntryCard";
 import { UniversityPicker } from "./UniversityPicker";
 import { UseSchemeDialog } from "./UseSchemeDialog";
@@ -190,6 +191,8 @@ export function LibrarySearchClient({
               Type at least 2 characters for a course code (like <span className="font-mono font-bold">CSC384</span>) or 3 characters for a course name.
             </div>
           )}
+
+          <LibraryDisclaimer />
         </div>
       </div>
 
