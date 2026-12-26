@@ -1,3 +1,4 @@
+import { toIsoDate } from "./action-hub";
 import type { Course, StudentTask } from "./types";
 
 const MAX_PARSED_EVENTS = 250;
@@ -23,11 +24,8 @@ function escapeIcsText(value: string): string {
 }
 
 function unescapeIcsText(value: string): string {
-  return value
-    .replace(/\\n/gi, "\n")
-    .replace(/\\,/g, ",")
-    .replace(/\\;/g, ";")
-    .replace(/\\\\/g, "\\");
+  // One pass: separate replaces would read the "\\n" in an escaped "C:\\new" as a line break.
+  return value.replace(/\\([\\;,nN])/g, (_, ch: string) => (ch === "n" || ch === "N" ? "\n" : ch));
 }
 
 /** Folds a content line so no UTF-8 chunk exceeds 75 octets (RFC 5545 §3.1). */
@@ -175,14 +173,21 @@ function isValidIsoDate(year: number, month: number, day: number): boolean {
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
+/**
+ * The day an iCalendar date falls on. A time ending in Z is UTC, so it's moved to the
+ * viewer's time zone first: 11:59 pm in Toronto is already the next day in UTC.
+ */
 function parseIcsDateValue(rawValue: string): string | null {
   const value = rawValue.trim();
-  const match = /^(\d{4})(\d{2})(\d{2})(?:T\d{6}Z?)?$/i.exec(value);
+  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec(value);
   if (!match) return null;
   const y = Number(match[1]);
   const m = Number(match[2]);
   const d = Number(match[3]);
   if (!isValidIsoDate(y, m, d)) return null;
+  if (match[7]) {
+    return toIsoDate(new Date(Date.UTC(y, m - 1, d, Number(match[4]), Number(match[5]), Number(match[6]))));
+  }
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
@@ -280,6 +285,8 @@ export function parseIcsEvents(
 
   const events: ParsedIcsEvent[] = [];
   let inEvent = false;
+  /** Blocks open inside the event, like a VALARM, whose own DESCRIPTION isn't the event's. */
+  let nested = 0;
   let uid = "";
   let summary = "";
   let description = "";
@@ -319,6 +326,7 @@ export function parseIcsEvents(
     const upper = trimmed.toUpperCase();
     if (upper === "BEGIN:VEVENT") {
       inEvent = true;
+      nested = 0;
       uid = "";
       summary = "";
       description = "";
@@ -335,6 +343,9 @@ export function parseIcsEvents(
       continue;
     }
     if (!inEvent) continue;
+    if (upper.startsWith("BEGIN:")) nested++;
+    else if (upper.startsWith("END:")) nested = Math.max(0, nested - 1);
+    if (nested > 0) continue;
 
     const prop = splitIcsProperty(line);
     if (!prop) continue;

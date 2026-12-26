@@ -39,7 +39,6 @@ export function CalendarSyncDialog({ defaultOpen = false, defaultTab = "export" 
 
   // Live subscription feed state
   const [token, setToken] = useState<string | null>(null);
-  const [tokenLoading, setTokenLoading] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -70,26 +69,27 @@ export function CalendarSyncDialog({ defaultOpen = false, defaultTab = "export" 
     token && typeof window !== "undefined" ? `${window.location.origin}/api/calendar/${token}` : "";
 
   useEffect(() => {
-    if (!open || tab !== "export" || !isAccount || token !== null || tokenLoading) return;
+    if (!open || tab !== "export" || !isAccount || token !== null) return;
     let cancelled = false;
-    setTokenLoading(true);
-    setTokenError(null);
     getOrCreateCalendarTokenAction()
       .then((value) => {
-        if (!cancelled) setToken(value);
+        if (cancelled) return;
+        setToken(value);
+        setTokenError(null);
       })
       .catch(() => {
         if (!cancelled) setTokenError("Could not load your live calendar link.");
-      })
-      .finally(() => {
-        if (!cancelled) setTokenLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [open, tab, isAccount, token, tokenLoading]);
+  }, [open, tab, isAccount, token]);
+  // Worked out rather than stored: as state the effect depended on, setting it re-ran the
+  // effect, whose cleanup then threw the answer away.
+  const tokenLoading = token === null && tokenError === null;
 
   const handleOpen = () => {
+    setTokenError(null);
     setDownloadNote(null);
     setImportError(null);
     setImportSuccess(null);
@@ -341,46 +341,38 @@ export function CalendarSyncDialog({ defaultOpen = false, defaultTab = "export" 
 
                     {isAccount ? (
                       <div className="space-y-2.5">
-                        {tokenLoading ? (
-                          <p className="font-mono text-xs font-bold text-muted-foreground">
-                            Loading subscription link...
-                          </p>
-                        ) : (
-                          <>
-                            <input
-                              type="text"
-                              readOnly
-                              value={feedUrl}
-                              aria-label="Live calendar subscription URL"
-                              onFocus={(e) => e.currentTarget.select()}
-                              className="win-input w-full font-mono text-xs"
-                            />
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={handleCopyFeedUrl}
-                                disabled={!feedUrl}
-                                className="win-btn text-xs"
-                              >
-                                {copied ? (
-                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                )}
-                                {copied ? "Copied!" : "Copy link"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleRotateToken}
-                                disabled={rotating}
-                                className="win-btn text-xs"
-                              >
-                                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                                {rotating ? "Regenerating..." : "Regenerate link"}
-                              </button>
-                            </div>
-                          </>
-                        )}
+                        <input
+                          type="text"
+                          readOnly
+                          value={tokenLoading ? "Loading subscription link..." : feedUrl}
+                          aria-label="Live calendar subscription URL"
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="win-input w-full font-mono text-xs"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCopyFeedUrl}
+                            disabled={!feedUrl}
+                            className="win-btn text-xs"
+                          >
+                            {copied ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            {copied ? "Copied!" : "Copy link"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRotateToken}
+                            disabled={rotating || tokenLoading}
+                            className="win-btn text-xs"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                            {rotating ? "Regenerating..." : "Regenerate link"}
+                          </button>
+                        </div>
                         {tokenError ? (
                           <p className="win-pill-danger px-2.5 py-1.5 text-xs font-bold">
                             {tokenError}

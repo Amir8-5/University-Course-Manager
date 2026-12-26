@@ -3,9 +3,13 @@
 import { useRef, useState } from "react";
 import { Download, Upload, FileSpreadsheet } from "lucide-react";
 import type { ParsedExcelCourse } from "@/lib/excel/import";
+import { emptyGrading } from "@/lib/grading/course";
 import { normalizeCode } from "@/lib/library/code";
 import { useCoursesStore } from "@/lib/store";
 import { useGpaScaleStore } from "@/lib/gpa-store";
+import { importProblem } from "@/lib/syllabus/apply";
+import { withFreshIds } from "@/lib/syllabus/fresh-ids";
+import type { CourseImport } from "@/lib/syllabus/to-course";
 import { WinCloseButton, useEscapeKey } from "./WinChrome";
 
 export function ExcelControls() {
@@ -13,6 +17,7 @@ export function ExcelControls() {
   const addCourseFromImport = useCoursesStore((s) => s.addCourseFromImport);
   const importSyllabus = useCoursesStore((s) => s.importSyllabus);
   const updateCourseMeta = useCoursesStore((s) => s.updateCourseMeta);
+  const updateGrading = useCoursesStore((s) => s.updateGrading);
   const grades = useGpaScaleStore((s) => s.grades);
   const priorRecord = useGpaScaleStore((s) => s.priorRecord);
 
@@ -74,12 +79,14 @@ export function ExcelControls() {
 
   const applyImport = () => {
     if (!preview) return;
+    setError(null);
+    const problems: string[] = [];
     preview.forEach((pc, idx) => {
       if (!selected.has(idx)) return;
       const match = findMatch(pc);
       if (match && match.status === "completed") return; // Never overwrite completed courses
 
-      const imp = {
+      const imp: CourseImport = {
         categories: pc.grading.categories,
         items: pc.items,
         schemes: pc.grading.schemes,
@@ -89,8 +96,16 @@ export function ExcelControls() {
         notes: [],
       };
 
+      const problem = importProblem({ items: [], grading: emptyGrading() }, imp, "replace");
+      if (problem) {
+        problems.push(`${pc.code || pc.title}: ${problem}`);
+        return;
+      }
       if (match) {
-        importSyllabus(match.id, imp, "replace");
+        // The file's own IDs only belong to the course it was exported from. Item IDs are unique
+        // across all courses, so putting them in a different one would make its saves fail.
+        importSyllabus(match.id, pc.metaCourseId === match.id ? imp : withFreshIds(imp), "replace");
+        updateGrading(match.id, { bonusPoints: pc.grading.bonusPoints });
         updateCourseMeta(match.id, {
           title: pc.title,
           code: pc.code,
@@ -98,13 +113,16 @@ export function ExcelControls() {
           passFail: pc.passFail,
         });
       } else {
-        addCourseFromImport(
+        const id = addCourseFromImport(
           { title: pc.title, code: pc.code, creditHours: pc.creditHours },
           imp,
         );
+        updateCourseMeta(id, { passFail: pc.passFail });
+        updateGrading(id, { bonusPoints: pc.grading.bonusPoints });
       }
     });
     setPreview(null);
+    if (problems.length > 0) setError(problems.join(" "));
   };
 
   return (
