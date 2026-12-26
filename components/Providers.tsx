@@ -4,7 +4,12 @@ import { useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { flushPendingSaves, hasPendingSaves, setRepository, useCoursesStore } from "@/lib/store";
 import { flushPendingTaskSaves, hasPendingTaskSaves, useTasksStore } from "@/lib/task-store";
-import { defaultsForScale, useGpaScaleStore } from "@/lib/gpa-store";
+import {
+  defaultsForScale,
+  flushPendingScaleSaves,
+  hasPendingScaleSaves,
+  useGpaScaleStore,
+} from "@/lib/gpa-store";
 import { accountRepository } from "@/lib/repository";
 import { createBrowserRepository } from "@/lib/browser-repository";
 import { endGuestAction } from "@/app/actions/guest";
@@ -14,6 +19,9 @@ const defaultScale = () => ({
   grades: defaultsForScale("4.0"),
   priorRecord: null,
 });
+
+const flushEverything = () =>
+  Promise.all([flushPendingSaves(), flushPendingTaskSaves(), flushPendingScaleSaves()]);
 
 /**
  * Loads the courses for whoever is here: a signed-in user from their account, a
@@ -34,7 +42,7 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
     let cancelled = false;
     void (async () => {
       // Edits still waiting to save go where they were made before the repository changes.
-      await Promise.all([flushPendingSaves(), flushPendingTaskSaves()]).catch(() => {});
+      await flushEverything().catch(() => {});
       if (cancelled) return;
 
       if (owner === "visitor") {
@@ -80,14 +88,12 @@ export function Providers({ children, guest }: { children: React.ReactNode; gues
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
-        void flushPendingSaves();
-        void flushPendingTaskSaves();
+        void flushEverything();
       }
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!hasPendingSaves() && !hasPendingTaskSaves()) return;
-      void flushPendingSaves();
-      void flushPendingTaskSaves();
+      if (!hasPendingSaves() && !hasPendingTaskSaves() && !hasPendingScaleSaves()) return;
+      void flushEverything();
       e.preventDefault();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);

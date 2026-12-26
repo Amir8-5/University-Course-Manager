@@ -6,8 +6,9 @@ import type { Category } from "./grading/types";
 import { accountRepository, type Repository } from "./repository";
 import { currentGradePercent } from "./grades";
 import { emptyGrading, pruneGrading } from "./grading/course";
+import { isIsoDate } from "./iso-date";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
-import { applyImport, importProblem, type ImportMode } from "./syllabus/apply";
+import { COURSE_LIMITS, applyImport, importProblem, type ImportMode } from "./syllabus/apply";
 import { withFreshIds } from "./syllabus/fresh-ids";
 import type { CourseImport } from "./syllabus/to-course";
 
@@ -36,7 +37,8 @@ type CoursesState = {
   hydrate: (remote: Course[], notice?: string | null) => void;
   setLoadError: () => void;
   reset: () => void;
-  addCourse: (input: AddCourseInput) => void;
+  /** Returns the new course's ID. */
+  addCourse: (input: AddCourseInput) => string;
   /** Creates a course with an imported grading scheme (fresh ids) in one save. Returns the new course id. */
   addCourseFromImport: (
     input: { title: string; code: string; creditHours: number; term?: string | null },
@@ -99,22 +101,27 @@ function newItem(fields: Partial<Omit<GradeItem, "id">> = {}): GradeItem {
   };
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 function clampNumber(n: unknown, min: number, max: number): number {
   const x = Number(n);
   return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : min;
 }
 
+// The server rejects a whole course if one field is out of range, and then every later save of it
+// fails too. So the store never holds a value `CourseSchema` (lib/validation.ts) would refuse.
+const cleanTitle = (title: string) => title.trim().slice(0, 255) || "Untitled course";
+const cleanCode = (code: string) => code.trim().slice(0, 50);
+const cleanCredits = (credits: number) => clampNumber(credits, 0, 100);
+
 /** Keeps an edited item within what the server accepts. */
-function sanitizeItem(item: GradeItem, course: Course): GradeItem {
+function sanitizeItem(item: GradeItem, course: Pick<Course, "grading">): GradeItem {
   const possible = item.possible === null ? null : clampNumber(item.possible, 0, 1000);
   return {
     ...item,
+    name: item.name.slice(0, 255),
     score: item.score === null || !Number.isFinite(Number(item.score)) ? null : clampNumber(item.score, 0, 1000),
     weight: clampNumber(item.weight, 0, 100),
     possible: possible !== null && possible > 0 ? possible : null,
-    dueDate: item.dueDate !== null && DATE.test(item.dueDate) ? item.dueDate : null,
+    dueDate: item.dueDate !== null && isIsoDate(item.dueDate) ? item.dueDate : null,
     categoryId: course.grading.categories.some((c) => c.id === item.categoryId) ? item.categoryId : null,
   };
 }
@@ -152,6 +159,13 @@ function sanitizeCategory(c: Category): Category {
     rankWeights: c.rankWeights?.length ? c.rankWeights.slice(0, 50).map((w) => clampNumber(w, 0, 100)) : undefined,
     expectedCount: count(c.expectedCount),
   };
+}
+
+/** Items and grading from an import, within what the server accepts. */
+function sanitizeImported({ items, grading }: Pick<Course, "items" | "grading">): Pick<Course, "items" | "grading"> {
+  const cleaned = { ...grading, categories: grading.categories.map(sanitizeCategory) };
+  const cleanItems = items.map((i) => sanitizeItem(i, { grading: cleaned }));
+  return { items: cleanItems, grading: sanitizeGrading(cleaned, cleanItems) };
 }
 
 function clampPercent(n: number | null): number | null {
@@ -234,9 +248,9 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
     addCourse: ({ title, code, creditHours, status, term, finalPercent }) => {
       const newCourse: Course = {
         id: newId(),
-        title: title.trim() || "Untitled course",
-        code: code.trim(),
-        creditHours: Math.max(0, creditHours),
+        title: cleanTitle(title),
+        code: cleanCode(code),
+        creditHours: cleanCredits(creditHours),
         status,
         term: term?.trim().slice(0, 32) || null,
         finalPercent: status === "completed" ? clampPercent(finalPercent) : null,
@@ -246,23 +260,24 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       };
       set((s) => ({ courses: [...s.courses, newCourse] }));
       saveQueue.schedule(newCourse.id, 0);
+      return newCourse.id;
     },
 
     addCourseFromImport: ({ title, code, creditHours, term }, imp) => {
       const id = newId();
       const fresh = withFreshIds(imp);
       const emptyBase = { items: [], grading: emptyGrading() };
-      const { items, grading } = applyImport(emptyBase, fresh, "replace");
+      const { items, grading } = sanitizeImported(applyImport(emptyBase, fresh, "replace"));
       const newCourse: Course = {
         id,
-        title: title.trim() || "Untitled course",
-        code: code.trim(),
-        creditHours: Math.max(0, Number.isFinite(creditHours) ? creditHours : 0),
+        title: cleanTitle(title),
+        code: cleanCode(code),
+        creditHours: cleanCredits(creditHours),
         status: "in_progress",
         term: term?.trim().slice(0, 32) || null,
         finalPercent: null,
         passFail: false,
-        grading: sanitizeGrading(grading, items),
+        grading,
         items,
       };
       set((s) => ({ courses: [...s.courses, newCourse] }));
@@ -276,15 +291,19 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       if (index === -1) return;
       const removed = before[index];
 
-      saveQueue.cancel(id);
+      const repo = repository;
+      const { hadPending, inFlight } = saveQueue.cancel(id);
       set((s) => ({ courses: s.courses.filter((c) => c.id !== id) }));
-      repository.deleteCourse(id).catch((err) => {
+      // A save already on its way inserts the course if it lands after the delete, so let it finish first.
+      void inFlight.then(() => repo.deleteCourse(id)).catch((err) => {
         console.error("Delete failed; restoring course", err);
         set((s) => {
           const courses = [...s.courses];
           courses.splice(Math.min(index, courses.length), 0, removed);
           return { courses, saveStatus: "error" };
         });
+        // Cancelling dropped its unsaved edits, so queue them again.
+        if (hadPending) saveQueue.schedule(id, 0);
       });
     },
 
@@ -308,15 +327,9 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
 
           return {
             ...c,
-            title:
-              patch.title !== undefined
-                ? patch.title.trim() || "Untitled course"
-                : c.title,
-            code: patch.code !== undefined ? patch.code.trim() : c.code,
-            creditHours:
-              patch.creditHours !== undefined
-                ? Math.max(0, patch.creditHours)
-                : c.creditHours,
+            title: patch.title !== undefined ? cleanTitle(patch.title) : c.title,
+            code: patch.code !== undefined ? cleanCode(patch.code) : c.code,
+            creditHours: patch.creditHours !== undefined ? cleanCredits(patch.creditHours) : c.creditHours,
             status,
             term: patch.term !== undefined ? patch.term?.trim().slice(0, 32) || null : c.term,
             finalPercent,
@@ -347,14 +360,15 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
     },
 
     addGradeItem: (courseId, kind = "assignment", categoryId = null) => {
-      editInProgress(courseId, (c) => ({
-        ...c,
-        items: [...c.items, sanitizeItem(newItem({ kind, categoryId }), c)],
-      }));
+      editInProgress(courseId, (c) =>
+        c.items.length >= COURSE_LIMITS.items
+          ? c
+          : { ...c, items: [...c.items, sanitizeItem(newItem({ kind, categoryId }), c)] },
+      );
     },
 
     addImportedGradeItem: (courseId, fields) => {
-      editInProgress(courseId, (c) => ({
+      editInProgress(courseId, (c) => c.items.length >= COURSE_LIMITS.items ? c : ({
         ...c,
         items: [
           ...c.items,
@@ -392,7 +406,7 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
     },
 
     addCategory: (courseId) => {
-      editInProgress(courseId, (c) => ({
+      editInProgress(courseId, (c) => c.grading.categories.length >= COURSE_LIMITS.categories ? c : ({
         ...c,
         grading: {
           ...c.grading,
@@ -437,7 +451,7 @@ export const useCoursesStore = create<CoursesState>()((set, get) => {
       if (!course || course.status === "completed") return "Only courses in progress can be edited.";
       const problem = importProblem(course, imp, mode);
       if (problem) return problem;
-      editInProgress(courseId, (c) => ({ ...c, ...applyImport(c, imp, mode) }));
+      editInProgress(courseId, (c) => ({ ...c, ...sanitizeImported(applyImport(c, imp, mode)) }));
       return null;
     },
 

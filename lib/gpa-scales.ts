@@ -238,29 +238,31 @@ export function maxGpaForScale(type: GpaScaleType, grades?: GradeRow[]): number 
 }
 
 /**
- * Look up GPA points from a percentage using a custom grades table.
- * Grades must be sorted descending by minPercent (highest first).
+ * The row a percentage falls in, or undefined below the lowest one.
+ *
+ * Takes the highest cutoff that's met, whatever order the rows are in: a user editing
+ * cutoffs can leave them out of order. The slack is for sums like 79.99999999999999.
  */
+function rowForPercent(percent: number, grades: GradeRow[]): GradeRow | undefined {
+  let best: GradeRow | undefined;
+  for (const g of grades) {
+    if (percent + 1e-9 >= g.minPercent && (!best || g.minPercent > best.minPercent)) best = g;
+  }
+  return best;
+}
+
+/** Look up GPA points from a percentage using a custom grades table. */
 export function percentToGpaPointsFromScale(
   percent: number,
   grades: GradeRow[],
 ): number {
-  for (const g of grades) {
-    if (percent >= g.minPercent) return g.gpaPoints;
-  }
-  return 0;
+  return rowForPercent(percent, grades)?.gpaPoints ?? 0;
 }
 
-/**
- * Look up letter grade from a percentage using a custom grades table.
- * Grades must be sorted descending by minPercent (highest first).
- */
+/** Look up letter grade from a percentage using a custom grades table. */
 export function percentToLetterFromScale(
   percent: number,
   grades: GradeRow[],
 ): string {
-  for (const g of grades) {
-    if (percent >= g.minPercent) return g.letter;
-  }
-  return "F";
+  return rowForPercent(percent, grades)?.letter ?? "F";
 }
