@@ -100,7 +100,9 @@ export function ShareGradingDialog({ course }: Props) {
       const updatedList = await listMyPublishedForCourseAction(course.id);
       setExisting(updatedList);
       setStatusMessage(
-        res.updated
+        res.hidden
+          ? "Saved, but this entry stays hidden because other students reported it."
+          : res.updated
           ? `Updated ${normalized} (${formatSchemeTerm(term)}) in the library.`
           : `Published ${normalized} (${formatSchemeTerm(term)}) to the shared library!`,
       );

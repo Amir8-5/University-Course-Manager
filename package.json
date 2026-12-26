@@ -12,7 +12,7 @@
     "eval:syllabus": "tsx --env-file-if-exists=.env.local evals/syllabus/run.ts"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.0.8",
+    "@clerk/nextjs": "^7.15.3",
     "@llamaindex/llama-cloud": "^1.8.0",
     "@neondatabase/serverless": "^1.0.2",
     "@vercel/analytics": "^2.0.1",
@@ -22,7 +22,7 @@
     "ics": "^3.11.0",
     "lucide-react": "^1.7.0",
     "mime": "^4.1.0",
-    "next": "16.2.1",
+    "next": "16.5.3",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
     "react": "19.2.4",
@@ -34,7 +34,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
@@ -43,6 +43,15 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1",
+      "unzipper": "^0.12.5"
+    }
   }
 }
