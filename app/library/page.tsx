@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { isCodeQuery } from "@/lib/library/code";
+import { isLongEnough } from "@/lib/library/code";
 import { searchLibrary } from "@/lib/library/store";
 import { DEFAULT_UNIVERSITY_ID, isUniversityId } from "@/lib/universities";
 import { LibrarySearchClient } from "@/components/LibrarySearchClient";
@@ -11,19 +11,20 @@ export const metadata: Metadata = {
 };
 
 type PageProps = {
-  searchParams: Promise<{ u?: string; q?: string }>;
+  searchParams: Promise<{ u?: string | string[]; q?: string | string[] }>;
 };
 
 export default async function LibraryPage({ searchParams }: PageProps) {
+  // A parameter given twice (?q=a&q=b) arrives as a list; take the first.
   const sp = await searchParams;
-  const university = sp.u && isUniversityId(sp.u) ? sp.u : DEFAULT_UNIVERSITY_ID;
-  const query = (sp.q ?? "").trim().slice(0, 60);
+  const u = [sp.u].flat()[0];
+  const university = u && isUniversityId(u) ? u : DEFAULT_UNIVERSITY_ID;
+  const query = ([sp.q].flat()[0] ?? "").trim().slice(0, 60);
 
   let initialResults: Awaited<ReturnType<typeof searchLibrary>>["entries"] = [];
   let initialHasMore = false;
 
-  const minLen = isCodeQuery(query) ? 2 : 3;
-  if (query.length >= minLen) {
+  if (isLongEnough(query)) {
     try {
       const res = await searchLibrary({ university, query, page: 1 });
       initialResults = res.entries;

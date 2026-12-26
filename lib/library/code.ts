@@ -27,3 +27,8 @@ export function codePrefix(rawCode: string, universityId: UniversityId = DEFAULT
 export function isCodeQuery(raw: string): boolean {
   return /\d/.test(raw);
 }
+
+/** Codes can be searched from 2 characters, titles from 3. */
+export function isLongEnough(query: string): boolean {
+  return query.length >= (isCodeQuery(query) ? 2 : 3);
+}

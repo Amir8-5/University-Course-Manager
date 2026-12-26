@@ -8,11 +8,12 @@ import {
   recordSchemeCopyAction,
   reportSchemeAction,
 } from "@/app/actions/library";
-import { codePrefix, isCodeQuery } from "@/lib/library/code";
+import { codePrefix, isLongEnough } from "@/lib/library/code";
 import type { LibraryEntryDetail, LibrarySummary, UserSchemeState } from "@/lib/library/types";
 import { useCoursesStore } from "@/lib/store";
 import { withFreshIds } from "@/lib/syllabus/fresh-ids";
-import { loadSavedUniversity, type UniversityId } from "@/lib/universities";
+import type { UniversityId } from "@/lib/universities";
+import { useSavedUniversity } from "@/lib/use-saved-university";
 import { LibraryDisclaimer } from "./LibraryDisclaimer";
 import { LibraryEntryCard } from "./LibraryEntryCard";
 import { SyllabusImportPreview } from "./SyllabusImportPreview";
@@ -30,8 +31,11 @@ export function LibraryTab({ courseId, initialCode = "", existingItemCount, onAp
   const importSyllabus = useCoursesStore((s) => s.importSyllabus);
   const isSignedIn = storage === "account";
 
-  const [university, setUniversity] = useState<UniversityId>("uoft");
-  const [query, setQuery] = useState(() => (initialCode ? codePrefix(initialCode, "uoft") : ""));
+  const savedUniversity = useSavedUniversity();
+  const [pickedUniversity, setUniversity] = useState<UniversityId | null>(null);
+  const university = pickedUniversity ?? savedUniversity;
+  const [typedQuery, setQuery] = useState<string | null>(null);
+  const query = typedQuery ?? (initialCode ? codePrefix(initialCode, savedUniversity) : "");
   const [results, setResults] = useState<LibrarySummary[]>([]);
   const [states, setStates] = useState<Record<string, UserSchemeState>>({});
   const [loading, setLoading] = useState(false);
@@ -42,24 +46,14 @@ export function LibraryTab({ courseId, initialCode = "", existingItemCount, onAp
   const [ratingBusy, setRatingBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    const saved = loadSavedUniversity();
-    setUniversity(saved);
-    if (initialCode) {
-      setQuery(codePrefix(initialCode, saved));
-    }
-  }, [initialCode]);
-
-  useEffect(() => {
     const trimmed = query.trim();
-    const minLen = isCodeQuery(trimmed) ? 2 : 3;
-    if (trimmed.length < minLen) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
-
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
+      if (!isLongEnough(trimmed)) {
+        setResults([]);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       setError(null);
       try {
@@ -135,7 +129,11 @@ export function LibraryTab({ courseId, initialCode = "", existingItemCount, onAp
           ...prev,
           [schemeId]: { ...(prev[schemeId] ?? { hasCopied: true, hasReported: false }), myRating: stars },
         }));
+      } else {
+        setError(res.error);
       }
+    } catch {
+      setError("Could not save your rating. Try again.");
     } finally {
       setRatingBusy(null);
     }

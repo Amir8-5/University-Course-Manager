@@ -4,9 +4,9 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type DragEvent,
   type ReactNode,
 } from "react";
@@ -125,11 +125,19 @@ function mergeOrder(saved: string[], validIds: string[]): string[] {
   return [...kept, ...missing];
 }
 
-function readSavedOrder(storageKey: string): string[] | null {
-  if (typeof window === "undefined") return null;
+const neverChanges = () => () => {};
+
+function readSavedOrder(storageKey: string): string | null {
   try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return null;
+    return localStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
+function parseOrder(raw: string | null): string[] | null {
+  if (!raw) return null;
+  try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) {
       return parsed;
@@ -163,14 +171,16 @@ export function DraggableWindowBoard({
   className?: string;
 }) {
   const defaultIds = useMemo(() => items.map((i) => i.id), [items]);
-  const [savedOrder, setSavedOrder] = useState<string[] | null>(null);
+  const storedOrder = useSyncExternalStore(neverChanges, () => readSavedOrder(storageKey), () => null);
+  /** An order set since the page loaded; `order` is null after a reset. */
+  const [changed, setChanged] = useState<{ storageKey: string; order: string[] | null } | null>(null);
+  const savedOrder = useMemo(
+    () => (changed?.storageKey === storageKey ? changed.order : parseOrder(storedOrder)),
+    [changed, storageKey, storedOrder],
+  );
   const [armedId, setArmedId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSavedOrder(readSavedOrder(storageKey));
-  }, [storageKey]);
 
   const orderedIds = useMemo(
     () => (savedOrder ? mergeOrder(savedOrder, defaultIds) : defaultIds),
@@ -186,7 +196,7 @@ export function DraggableWindowBoard({
 
   const commitOrder = useCallback(
     (next: string[]) => {
-      setSavedOrder(next);
+      setChanged({ storageKey, order: next });
       writeSavedOrder(storageKey, next);
     },
     [storageKey],
@@ -220,7 +230,7 @@ export function DraggableWindowBoard({
   );
 
   const resetOrder = () => {
-    setSavedOrder(null);
+    setChanged({ storageKey, order: null });
     writeSavedOrder(storageKey, null);
   };
 

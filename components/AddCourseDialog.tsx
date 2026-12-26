@@ -12,7 +12,10 @@ import type { CourseStatus } from "@/lib/types";
 import { useCoursesStore } from "@/lib/store";
 import { currentDefaultTerm } from "@/lib/terms";
 import { useSyllabusParse } from "@/lib/syllabus/use-syllabus-parse";
-import { loadSavedUniversity, type UniversityId } from "@/lib/universities";
+import { withFreshIds } from "@/lib/syllabus/fresh-ids";
+import type { CourseImport } from "@/lib/syllabus/to-course";
+import type { UniversityId } from "@/lib/universities";
+import { useSavedUniversity } from "@/lib/use-saved-university";
 import { CreditHoursInput } from "./CreditHoursInput";
 import { SyllabusImportPreview } from "./SyllabusImportPreview";
 import { TermPicker } from "./TermPicker";
@@ -25,6 +28,7 @@ export function AddCourseDialog() {
   const addCourse = useCoursesStore((s) => s.addCourse);
   const addCourseFromImport = useCoursesStore((s) => s.addCourseFromImport);
   const importSyllabus = useCoursesStore((s) => s.importSyllabus);
+  const updateCourseMeta = useCoursesStore((s) => s.updateCourseMeta);
   const storage = useCoursesStore((s) => s.storage);
   const isGuest = storage === "browser";
   const { parse, loading: parseLoading, error: parseError, setError: setParseError } = useSyllabusParse();
@@ -39,7 +43,9 @@ export function AddCourseDialog() {
   const [finalPercent, setFinalPercent] = useState("");
 
   // Library suggestions
-  const [university, setUniversity] = useState<UniversityId>("uoft");
+  const savedUniversity = useSavedUniversity();
+  const [pickedUniversity, setUniversity] = useState<UniversityId | null>(null);
+  const university = pickedUniversity ?? savedUniversity;
   const [suggestions, setSuggestions] = useState<LibrarySummary[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
@@ -51,6 +57,8 @@ export function AddCourseDialog() {
   const [syllabusFile, setSyllabusFile] = useState<File | null>(null);
   const [syllabusText, setSyllabusText] = useState("");
   const [detectedNote, setDetectedNote] = useState<string | null>(null);
+  /** The course added when its syllabus couldn't be read. Saving again updates it instead of adding another. */
+  const [keptCourseId, setKeptCourseId] = useState<string | null>(null);
 
   const reset = useCallback(() => {
     setStatus("in_progress");
@@ -67,6 +75,7 @@ export function AddCourseDialog() {
     setSyllabusFile(null);
     setSyllabusText("");
     setDetectedNote(null);
+    setKeptCourseId(null);
     setParseError(null);
   }, [setParseError]);
 
@@ -77,30 +86,20 @@ export function AddCourseDialog() {
 
   useEscapeKey(open, close);
 
-  useEffect(() => {
-    if (open) setUniversity(loadSavedUniversity());
-  }, [open]);
-
-  // Debounced library suggestions for in-progress courses
-  useEffect(() => {
-    if (!open || status !== "in_progress") {
-      setSuggestions([]);
-      return;
-    }
-
-    const codeTrimmed = code.trim();
-    const titleTrimmed = title.trim();
-    const query =
-      codeTrimmed.length >= 2 && isCodeQuery(codeTrimmed)
+  // Library suggestions are for in-progress courses.
+  const codeTrimmed = code.trim();
+  const titleTrimmed = title.trim();
+  const query =
+    !open || status !== "in_progress"
+      ? ""
+      : codeTrimmed.length >= 2 && isCodeQuery(codeTrimmed)
         ? codeTrimmed
         : titleTrimmed.length >= 3
           ? titleTrimmed
           : "";
 
-    if (!query) {
-      setSuggestions([]);
-      return;
-    }
+  useEffect(() => {
+    if (!query) return;
 
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
@@ -124,7 +123,7 @@ export function AddCourseDialog() {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [open, status, university, code, title]);
+  }, [university, query]);
 
   const handleSyllabusFile = async (file: File | null) => {
     setSyllabusFile(file);
@@ -172,6 +171,18 @@ export function AddCourseDialog() {
     }
   };
 
+  /** Adds the course with this grading, or fills in the one kept from a failed syllabus read. */
+  const addWithGrading = (
+    meta: { title: string; code: string; creditHours: number; term: string | null },
+    imp: CourseImport,
+  ): string | null => {
+    if (!keptCourseId) return addCourseFromImport(meta, imp);
+    updateCourseMeta(keptCourseId, meta);
+    const problem = importSyllabus(keptCourseId, withFreshIds(imp), "replace");
+    if (problem) setParseError(problem);
+    return problem ? null : keptCourseId;
+  };
+
   const createFromSuggestion = () => {
     if (!previewEntry) return;
     const parsedCredits = parseFloat(credits);
@@ -179,7 +190,7 @@ export function AddCourseDialog() {
       ? parsedCredits
       : previewEntry.creditHours;
 
-    const newId = addCourseFromImport(
+    const newId = addWithGrading(
       {
         title: title.trim() || previewEntry.title,
         code: code.trim() || previewEntry.courseCode,
@@ -188,6 +199,7 @@ export function AddCourseDialog() {
       },
       previewEntry.scheme,
     );
+    if (!newId) return;
     if (!isGuest) {
       recordSchemeCopyAction(previewEntry.id).catch(() => {});
     }
@@ -208,16 +220,16 @@ export function AddCourseDialog() {
         : await parse({ kind: "text", text: syllabusText });
 
       if (parsed) {
-        const newId = addCourseFromImport({ title, code, creditHours, term }, parsed.preview);
+        const newId = addWithGrading({ title, code, creditHours, term }, parsed.preview);
+        if (!newId) return;
         close();
         router.push(`/course/${newId}`);
         return;
       }
 
       // If parsing failed (e.g. daily limit), still create the course and let the user retry.
-      const fp = null;
-      addCourse({ title, code, creditHours, status, term, finalPercent: fp });
-      void importSyllabus;
+      if (keptCourseId) updateCourseMeta(keptCourseId, { title, code, creditHours, term });
+      else setKeptCourseId(addCourse({ title, code, creditHours, status, term, finalPercent: null }));
       return;
     }
 
@@ -228,18 +240,13 @@ export function AddCourseDialog() {
             return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : null;
           })()
         : null;
-    addCourse({
-      title,
-      code,
-      creditHours,
-      status,
-      term,
-      finalPercent: status === "completed" ? fp : null,
-    });
+    if (keptCourseId) updateCourseMeta(keptCourseId, { title, code, creditHours, status, term, finalPercent: fp });
+    else addCourse({ title, code, creditHours, status, term, finalPercent: fp });
     close();
   };
 
-  const visibleSuggestions = showAllSuggestions ? suggestions : suggestions.slice(0, 3);
+  const matches = query ? suggestions : [];
+  const visibleSuggestions = showAllSuggestions ? matches : matches.slice(0, 3);
 
   return (
     <>
@@ -388,7 +395,7 @@ export function AddCourseDialog() {
                   ) : null}
                 </div>
 
-                {status === "in_progress" && (suggestions.length > 0 || suggestionsLoading) ? (
+                {status === "in_progress" && (matches.length > 0 || suggestionsLoading) ? (
                   <div className="win-panel p-3 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-black uppercase text-foreground">
                       <span>Found in the shared library</span>
@@ -430,13 +437,13 @@ export function AddCourseDialog() {
                         </li>
                       ))}
                     </ul>
-                    {suggestions.length > 3 ? (
+                    {matches.length > 3 ? (
                       <button
                         type="button"
                         onClick={() => setShowAllSuggestions((v) => !v)}
                         className="text-[11px] font-bold underline text-primary cursor-pointer"
                       >
-                        {showAllSuggestions ? "Show fewer" : `Show more (${suggestions.length})`}
+                        {showAllSuggestions ? "Show fewer" : `Show more (${matches.length})`}
                       </button>
                     ) : null}
                   </div>
@@ -509,7 +516,8 @@ export function AddCourseDialog() {
 
                 {parseError ? (
                   <p className="win-pill-danger px-3 py-2 text-xs font-bold" role="alert">
-                    {parseError} Your course was kept; try again from the course page.
+                    {parseError}{" "}
+                    {keptCourseId ? "Your course was added. Save to try again, or do it later from the course page." : ""}
                   </p>
                 ) : null}
 

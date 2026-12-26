@@ -67,7 +67,8 @@ export function UseSchemeDialog({ entry, initialDetail, onClose }: Props) {
 
   const continueAsGuest = async () => {
     try {
-      await fetch("/api/guest", { method: "POST" });
+      const res = await fetch("/api/guest", { method: "POST" });
+      if (!res.ok) throw new Error("Could not start guest mode.");
     } catch {
       // Fallback: set non-httpOnly cookie hint if route fails
       document.cookie = "cm_guest=1; path=/; max-age=31536000; samesite=lax";

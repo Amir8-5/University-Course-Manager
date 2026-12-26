@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Search } from "lucide-react";
-import { isCodeQuery } from "@/lib/library/code";
+import { isLongEnough } from "@/lib/library/code";
 import type { LibrarySummary } from "@/lib/library/types";
-import { loadSavedUniversity, type UniversityId } from "@/lib/universities";
+import type { UniversityId } from "@/lib/universities";
+import { useSavedUniversity } from "@/lib/use-saved-university";
 import { LibraryDisclaimer } from "./LibraryDisclaimer";
 import { LibraryEntryCard } from "./LibraryEntryCard";
 import { UniversityPicker } from "./UniversityPicker";
@@ -27,7 +28,10 @@ export function LibrarySearchClient({
   initialHasMore,
 }: Props) {
   const router = useRouter();
-  const [university, setUniversity] = useState<UniversityId>(initialUniversity);
+  const savedUniversity = useSavedUniversity();
+  const [pickedUniversity, setUniversity] = useState<UniversityId | null>(null);
+  // A link with a search in it says which university it's for.
+  const university = pickedUniversity ?? (initialQuery ? initialUniversity : savedUniversity);
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<LibrarySummary[]>(initialResults);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -37,20 +41,12 @@ export function LibrarySearchClient({
   const initializedRef = useRef(false);
 
   useEffect(() => {
-    if (!initialQuery) {
-      setUniversity(loadSavedUniversity());
-    }
-  }, [initialQuery]);
-
-  useEffect(() => {
     if (!initializedRef.current) {
       initializedRef.current = true;
       return;
     }
 
     const trimmed = query.trim();
-    const minLen = isCodeQuery(trimmed) ? 2 : 3;
-
     const timer = setTimeout(() => {
       const params = new URLSearchParams();
       params.set("u", university);
@@ -58,16 +54,15 @@ export function LibrarySearchClient({
       router.replace(`/library?${params.toString()}`, { scroll: false });
     }, 300);
 
-    if (trimmed.length < minLen) {
-      setResults([]);
-      setHasMore(false);
-      setLoading(false);
-      setError(null);
-      return () => clearTimeout(timer);
-    }
-
     const ctrl = new AbortController();
     const fetchTimer = setTimeout(async () => {
+      if (!isLongEnough(trimmed)) {
+        setResults([]);
+        setHasMore(false);
+        setLoading(false);
+        setError(null);
+        return;
+      }
       setLoading(true);
       setError(null);
       try {

@@ -19,7 +19,8 @@ import {
   selectableSchemeTerms,
   type MyPublishedScheme,
 } from "@/lib/library/types";
-import { loadSavedUniversity, type UniversityId } from "@/lib/universities";
+import type { UniversityId } from "@/lib/universities";
+import { useSavedUniversity } from "@/lib/use-saved-university";
 import { SyllabusImportPreview } from "./SyllabusImportPreview";
 import { UniversityPicker } from "./UniversityPicker";
 import { WinCloseButton, useEscapeKey } from "./WinChrome";
@@ -31,10 +32,15 @@ type Props = {
 export function ShareGradingDialog({ course }: Props) {
   const storage = useCoursesStore((s) => s.storage);
   const [open, setOpen] = useState(false);
-  const [university, setUniversity] = useState<UniversityId>("uoft");
-  const [courseCode, setCourseCode] = useState(course.code);
-  const [term, setTerm] = useState(() => courseTermToSchemeTerm(course.term) ?? currentSchemeTerm());
-  const [note, setNote] = useState("");
+  // Null until changed in the form; until then each follows the course, or the entry already shared.
+  const savedUniversity = useSavedUniversity();
+  const [pickedUniversity, setUniversity] = useState<UniversityId | null>(null);
+  const [typedCode, setCourseCode] = useState<string | null>(null);
+  const [pickedTerm, setTerm] = useState<string | null>(null);
+  const [typedNote, setNote] = useState<string | null>(null);
+  const university = pickedUniversity ?? savedUniversity;
+  const courseCode = typedCode ?? course.code;
+  const term = pickedTerm ?? courseTermToSchemeTerm(course.term) ?? currentSchemeTerm();
   const [existing, setExisting] = useState<MyPublishedScheme[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,9 +57,14 @@ export function ShareGradingDialog({ course }: Props) {
       ) ?? null,
     [existing, university, normalized, term],
   );
+  const note = typedNote ?? matchForCurrent?.note ?? "";
 
   const close = useCallback(() => {
     setOpen(false);
+    setUniversity(null);
+    setCourseCode(null);
+    setTerm(null);
+    setNote(null);
     setError(null);
     setStatusMessage(null);
   }, []);
@@ -62,17 +73,10 @@ export function ShareGradingDialog({ course }: Props) {
 
   useEffect(() => {
     if (!open || storage !== "account") return;
-    setUniversity(loadSavedUniversity());
-    setCourseCode(course.code);
-    setTerm(courseTermToSchemeTerm(course.term) ?? currentSchemeTerm());
     listMyPublishedForCourseAction(course.id)
       .then((list) => setExisting(list))
       .catch(() => setExisting([]));
-  }, [open, storage, course.id, course.code, course.term]);
-
-  useEffect(() => {
-    if (matchForCurrent) setNote(matchForCurrent.note);
-  }, [matchForCurrent]);
+  }, [open, storage, course.id]);
 
   const handlePublish = async () => {
     setError(null);

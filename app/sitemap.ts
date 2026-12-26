@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { listSitemapEntries } from "@/lib/library/store";
 
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://course-manager.app";
+const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://university-course-manager.vercel.app";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries = await listSitemapEntries().catch(() => []);
