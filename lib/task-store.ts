@@ -2,7 +2,8 @@
 
 import { create } from "zustand";
 import { createSaveQueue, type SaveStatus } from "./save-queue";
-import { getRepository } from "./store";
+import { isIsoDate } from "./iso-date";
+import { getRepository, useCoursesStore } from "./store";
 import type { StudentTask, TaskPriority, TaskStatus } from "./types";
 
 type AddTaskInput = {
@@ -25,8 +26,6 @@ type TasksState = {
   retryFailedSaves: () => void;
 };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
   todo: "in_progress",
   in_progress: "done",
@@ -34,11 +33,15 @@ const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
 };
 
 function sanitizeDueDate(dueDate: string | null | undefined): string | null {
-  return dueDate != null && DATE.test(dueDate) ? dueDate : null;
+  return dueDate != null && isIsoDate(dueDate) ? dueDate : null;
 }
 
 const taskSaveQueue = createSaveQueue<StudentTask>({
-  save: (task) => getRepository().saveTask(task),
+  save: (task) => {
+    // Deleting a course unlinks its tasks in the database. A task still pointing at it would be refused.
+    const linked = useCoursesStore.getState().courses.some((c) => c.id === task.courseId);
+    return getRepository().saveTask(linked ? task : { ...task, courseId: null });
+  },
   getSnapshot: (id) => useTasksStore.getState().tasks.find((t) => t.id === id),
   onStatusChange: (saveStatus) => useTasksStore.setState({ saveStatus }),
 });
@@ -115,10 +118,12 @@ export const useTasksStore = create<TasksState>()((set, get) => ({
     if (index === -1) return;
     const removed = before[index];
 
-    taskSaveQueue.cancel(id);
+    const repo = getRepository();
+    const { hadPending, inFlight } = taskSaveQueue.cancel(id);
     set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) }));
-    getRepository()
-      .deleteTask(id)
+    // As with courses: a save landing after the delete would bring the task back.
+    void inFlight
+      .then(() => repo.deleteTask(id))
       .catch((err) => {
         console.error("Task delete failed; restoring task", err);
         set((s) => {
@@ -126,6 +131,7 @@ export const useTasksStore = create<TasksState>()((set, get) => ({
           tasks.splice(Math.min(index, tasks.length), 0, removed);
           return { tasks, saveStatus: "error" };
         });
+        if (hadPending) taskSaveQueue.schedule(id, 0);
       });
   },
 

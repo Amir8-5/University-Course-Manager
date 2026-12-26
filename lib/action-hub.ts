@@ -1,4 +1,5 @@
 import { courseColors } from "./course-colors";
+import { defaultCategoryWeight } from "./grading/engine";
 import type { Course, GradeItem, StudentTask, TaskPriority, TaskStatus, WorkStatus } from "./types";
 
 export type ActionBoardColumn = "todo" | "in_progress" | "done";
@@ -48,13 +49,18 @@ function daysBetween(fromIso: string, toIso: string): number {
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / MS_PER_DAY);
 }
 
-/** Share of the course grade (0–100) represented by one item. */
+/** Share of the course grade (0–100) one item is worth if it counts: a category's weight, split over the items kept. */
 export function effectiveItemWeight(course: Course, item: GradeItem): number {
   if (item.categoryId === null) return item.weight;
   const category = course.grading.categories.find((c) => c.id === item.categoryId);
   if (!category) return item.weight;
-  const categoryCount = course.items.filter((i) => i.categoryId === category.id).length;
-  return category.weight / Math.max(categoryCount, category.expectedCount ?? 0, 1);
+  const listed = course.items.filter((i) => i.categoryId === category.id).length;
+  const count = Math.max(listed, category.expectedCount ?? 0, 1);
+  // Items weighted by rank don't have a fixed worth, so use the average rank.
+  const kept = category.rankWeights?.length
+    ? Math.min(count, category.rankWeights.length)
+    : count - (category.dropLowest ?? 0);
+  return defaultCategoryWeight(category) / Math.max(kept, 1);
 }
 
 function workStatusToColumn(status: WorkStatus): ActionBoardColumn {

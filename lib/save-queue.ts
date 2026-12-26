@@ -121,14 +121,20 @@ export function createSaveQueue<T>({
   return {
     schedule,
 
-    /** Drop any pending save, e.g. because the entity was deleted. */
-    cancel(id: string) {
+    /**
+     * Drop any pending save, e.g. because the entity was deleted. Says whether there were
+     * unsaved edits, and when a save that had already started is over (it can't be recalled).
+     */
+    cancel(id: string): { hadPending: boolean; inFlight: Promise<void> } {
+      const hadPending = timers.has(id) || rerun.has(id) || failed.has(id) || inFlight.has(id);
+      const running = inFlight.get(id) ?? Promise.resolve();
       clearTimeout(timers.get(id));
       timers.delete(id);
       rerun.delete(id);
       failed.delete(id);
       attempts.delete(id);
       emit();
+      return { hadPending, inFlight: running };
     },
 
     /** Start every pending save now (used when the page is being hidden or closed). */
